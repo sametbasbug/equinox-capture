@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: 'windows-preview-main'
+  group: windows-preview-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   preview:
@@ -84,6 +84,21 @@ jobs:
             Get-FileHash -Algorithm SHA256 |
             ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), [IO.Path]::GetFileName($_.Path) } |
             Set-Content -LiteralPath "$out/SHA256SUMS.txt" -Encoding utf8
+      - name: Test OCR through the packaged portable app
+        shell: pwsh
+        run: |
+          $portable = Join-Path $env:RUNNER_TEMP 'Capture Türkçe 字'
+          Copy-Item -LiteralPath 'windows-preview/portable' -Destination $portable -Recurse
+          $exe = Join-Path $portable 'equinox-capture.exe'
+          $app = Start-Process -FilePath $exe -ArgumentList '--test-bundled-ocr' -PassThru -WindowStyle Hidden
+          if (-not $app.WaitForExit(30000)) {
+            $app.Kill()
+            throw 'The portable OCR test timed out.'
+          }
+          if ($app.ExitCode -ne 0) {
+            throw "Portable OCR test failed (2: language files, 3: recognition failed, 4: text mismatch): $($app.ExitCode)"
+          }
+          Write-Host 'The portable executable recognized bilingual text from a Unicode install path.'
       - uses: actions/upload-artifact@v4
         with:
           name: equinox-capture-windows-x64-preview

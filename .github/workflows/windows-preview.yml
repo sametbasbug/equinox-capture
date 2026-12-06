@@ -1,0 +1,64 @@
+name: Windows preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'index.html'
+      - 'package*.json'
+      - 'tsconfig.json'
+      - '.github/workflows/windows-preview.yml'
+permissions:
+  contents: read
+concurrency:
+  group: 'windows-preview-main'
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Prepare Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Check selection geometry
+        run: npm test
+      - name: Compile preview and create the NSIS installer
+        run: npm run tauri -- build --debug --bundles nsis
+      - name: Collect preview files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = 'windows-preview'
+          New-Item -ItemType Directory -Path $out, "$out/portable/ocr", "$out/installer" | Out-Null
+          $target = 'src-tauri/target/debug'
+          Copy-Item -LiteralPath "$target/equinox-capture.exe" -Destination "$out/portable/equinox-capture.exe"
+          Copy-Item -LiteralPath 'src-tauri/ocr/LICENSE' -Destination "$out/portable/ocr/LICENSE"
+          Copy-Item -LiteralPath 'src-tauri/ocr/tessdata' -Destination "$out/portable/ocr" -Recurse
+          $setup = @(Get-ChildItem -LiteralPath "$target/bundle/nsis" -Filter '*-setup.exe')
+          if ($setup.Count -ne 1) { throw 'Expected exactly one Windows setup file' }
+          Copy-Item -LiteralPath $setup[0].FullName -Destination "$out/installer"
+          @(
+            'Equinox Capture 0.1.0 internal preview (Windows x64)',
+            'Unsigned test build. Use portable/equinox-capture.exe for non-installing QA.',
+            'WebView2 must be available. OCR currently uses an existing local Tesseract 5 installation.',
+            'Use Ctrl+Shift+2 or the tray menu to capture a region.'
+          ) | Set-Content -LiteralPath "$out/README.txt" -Encoding utf8
+          Get-ChildItem -LiteralPath $out -Recurse -File -Filter '*.exe' |
+            Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), [IO.Path]::GetFileName($_.Path) } |
+            Set-Content -LiteralPath "$out/SHA256SUMS.txt" -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: equinox-capture-windows-x64-preview
+          path: windows-preview
+          if-no-files-found: error
+          retention-days: 7

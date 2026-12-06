@@ -9,6 +9,8 @@ on:
       - 'index.html'
       - 'package*.json'
       - 'tsconfig.json'
+      - 'vcpkg.json'
+      - 'scripts/stage-windows-ocr.ps1'
       - '.github/workflows/windows-preview.yml'
 permissions:
   contents: read
@@ -18,7 +20,7 @@ concurrency:
 jobs:
   preview:
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -31,6 +33,31 @@ jobs:
         run: npm ci
       - name: Check selection geometry
         run: npm test
+      - name: Checkout pinned vcpkg
+        uses: actions/checkout@v5
+        with:
+          repository: microsoft/vcpkg
+          ref: 0e54c56a29db185d784a3afeb864b8ca822c1866
+          path: .vcpkg
+          persist-credentials: false
+      - name: Restore OCR build cache
+        uses: actions/cache@v4
+        with:
+          path: .ci-cache/vcpkg
+          key: "vcpkg-windows-x64-static-${{ hashFiles('vcpkg.json') }}-v1"
+      - name: Restore Rust build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: "tauri-windows-x64-debug-${{ hashFiles('src-tauri/Cargo.lock') }}-v1"
+      - name: Build and test the bundled OCR engine
+        shell: pwsh
+        run: |
+          & ./.vcpkg/bootstrap-vcpkg.bat -disableMetrics
+          if ($LASTEXITCODE -ne 0) { throw 'vcpkg bootstrap failed' }
+          ./scripts/stage-windows-ocr.ps1 -VcpkgExecutable './.vcpkg/vcpkg.exe' -InstallDirectory (Join-Path $env:RUNNER_TEMP 'capture-vcpkg-installed')
       - name: Compile preview and create the NSIS installer
         run: npm run tauri -- build --debug --bundles nsis
       - name: Collect preview files
@@ -42,6 +69,7 @@ jobs:
           $target = 'src-tauri/target/debug'
           Copy-Item -LiteralPath "$target/equinox-capture.exe" -Destination "$out/portable/equinox-capture.exe"
           Copy-Item -LiteralPath 'src-tauri/ocr/LICENSE' -Destination "$out/portable/ocr/LICENSE"
+          Copy-Item -LiteralPath 'src-tauri/ocr/engine' -Destination "$out/portable/ocr" -Recurse
           Copy-Item -LiteralPath 'src-tauri/ocr/tessdata' -Destination "$out/portable/ocr" -Recurse
           $setup = @(Get-ChildItem -LiteralPath "$target/bundle/nsis" -Filter '*-setup.exe')
           if ($setup.Count -ne 1) { throw 'Expected exactly one Windows setup file' }
@@ -49,7 +77,7 @@ jobs:
           @(
             'Equinox Capture 0.1.0 internal preview (Windows x64)',
             'Unsigned test build. Use portable/equinox-capture.exe for non-installing QA.',
-            'WebView2 must be available. OCR currently uses an existing local Tesseract 5 installation.',
+            'WebView2 must be available. Turkish and English OCR runs offline using the bundled engine.',
             'Use Ctrl+Shift+2 or the tray menu to capture a region.'
           ) | Set-Content -LiteralPath "$out/README.txt" -Encoding utf8
           Get-ChildItem -LiteralPath $out -Recurse -File -Filter '*.exe' |

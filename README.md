@@ -17,7 +17,9 @@ Bir alan seç, gerekiyorsa işaretle, sonra panoya kopyala ya da PNG olarak kayd
 
 **Windows x64:** [Windows preview](https://github.com/sametbasbug/equinox-capture/actions/workflows/windows-preview.yml) sayfasındaki başarılı bir çalıştırmadan `equinox-capture-windows-x64-preview` çıktısını indir. ZIP'in tamamını çıkar ve `portable/equinox-capture.exe` dosyasını çalıştır. OCR motoru ve iki dil dosyası dahildir; ayrıca Tesseract kurmak gerekmez.
 
-**macOS 14+:** Şimdilik [kaynak koddan çalıştır](#geliştirme). İlk ekran yakalamada Ekran Kaydı izni gerekir. macOS’ta OCR için şimdilik Homebrew Tesseract kullanılır; motor paketleme henüz tamamlanmadı.
+**macOS 14+:** [macOS preview](https://github.com/sametbasbug/equinox-capture/actions/workflows/macos-preview.yml) çıktılarında Apple Silicon (arm64) veya Intel (x64) paketini seç. Çıktının içindeki ZIP’i aç; OCR motoru ve iki dil dosyası uygulamaya dahildir. İlk ekran yakalamada Ekran Kaydı izni gerekir.
+
+İki platformda da alan yakalama, işaretleme, PNG kaydetme, panoya kopyalama ve çevrimdışı OCR aynı araç çubuğunda yer alır.
 
 Bu bir geliştirme önizlemesi. Test paketleri imzasızdır; test edilen makineler dışında, özellikle farklı DPI’lı ekranlarda ve ARM64 Windows’ta, uyumluluk henüz doğrulanmadı.
 
@@ -43,6 +45,8 @@ npm test
 npm run tauri -- dev
 ```
 
-OCR, [Tesseract](https://github.com/tesseract-ocr/tesseract) ve [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0) kullanıyor. Dil verilerinin lisansı [depoda](src-tauri/ocr/LICENSE); Windows paketi motorun ve bağımlılıklarının bildirimlerini de içerir.
+macOS’ta doğrudan kaynak koddan çalışırken, paketlenmiş motor yoksa yerel Homebrew Tesseract kullanılabilir. Önizleme paketlerinde bu kurulum gerekmez.
+
+OCR, [Tesseract](https://github.com/tesseract-ocr/tesseract) ve [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0) kullanıyor. Dil verilerinin lisansı [depoda](src-tauri/ocr/LICENSE); paketler motorun ve bağımlılıklarının bildirimlerini de içerir.
 
 Bir sorun bulduysan [issue aç](https://github.com/sametbasbug/equinox-capture/issues/new/choose). Sürüm veya derleme bağlantısını, işletim sistemini ve sorunu tekrar oluşturma adımlarını ekle.

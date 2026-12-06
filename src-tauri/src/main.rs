@@ -216,33 +216,40 @@ fn dismiss(window: tauri::WebviewWindow, state: State<Capture>) -> Result<(), St
     window.hide().map_err(|e| e.to_string())
 }
 
-fn ocr_paths(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
-    let res = app.path().resource_dir().ok()?;
-    let bundled = res.join("ocr");
+fn bundled_ocr_paths(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
+    let bundled = app.path().resource_dir().ok()?.join("ocr");
     let name = if cfg!(windows) {
         "tesseract.exe"
     } else {
         "tesseract"
     };
-    let bundled_engine = bundled.join("engine").join(name);
-    #[cfg(target_os = "macos")]
-    let candidates = [
-        bundled_engine,
-        PathBuf::from("/opt/homebrew/bin/tesseract"),
-        PathBuf::from("/usr/local/bin/tesseract"),
-    ];
-    #[cfg(not(target_os = "macos"))]
-    let candidates = [bundled_engine];
-    let models = [bundled.join("tessdata")];
-    #[cfg(debug_assertions)]
-    let models = [
-        models[0].clone(),
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ocr/tessdata"),
-    ];
-    let finder = models
-        .into_iter()
-        .find(|p| p.join("eng.traineddata").is_file() && p.join("tur.traineddata").is_file())?;
-    Some((candidates.into_iter().find(|p| p.is_file())?, finder))
+    let engine = bundled.join("engine").join(name);
+    let data = bundled.join("tessdata");
+    (engine.is_file() && has_ocr_models(&data)).then_some((engine, data))
+}
+
+fn has_ocr_models(data: &std::path::Path) -> bool {
+    data.join("eng.traineddata").is_file() && data.join("tur.traineddata").is_file()
+}
+
+fn ocr_paths(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
+    // Packaged apps must use their own engine and models, on both platforms.
+    let bundled = bundled_ocr_paths(app);
+    #[cfg(all(target_os = "macos", debug_assertions))]
+    return bundled.or_else(|| {
+        // Only a source checkout can use Homebrew during development.
+        let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ocr/tessdata");
+        if !has_ocr_models(&data) {
+            return None;
+        }
+        ["/opt/homebrew/bin/tesseract", "/usr/local/bin/tesseract"]
+            .into_iter()
+            .map(PathBuf::from)
+            .find(|engine| engine.is_file())
+            .map(|engine| (engine, data))
+    });
+    #[cfg(not(all(target_os = "macos", debug_assertions)))]
+    bundled
 }
 
 fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>) -> Result<String, String> {
@@ -405,9 +412,9 @@ fn main() {
         .setup(|app| {
             // Exercise the packaged executable with its own resource lookup and
             // PNG pipe without opening the overlay or touching the user's clipboard.
-            #[cfg(all(windows, debug_assertions))]
+            #[cfg(debug_assertions)]
             if std::env::args_os().nth(1).is_some_and(|arg| arg == "--test-bundled-ocr") {
-                let result = ocr_paths(app.handle())
+                let result = bundled_ocr_paths(app.handle())
                     .ok_or_else(|| "Packaged resources not found.".to_string())
                     .and_then(|(bin, data)| {
                         recognize_text(bin, data, include_bytes!("../fixtures/ocr-demo.png").to_vec())

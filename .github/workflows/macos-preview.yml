@@ -1,0 +1,94 @@
+name: macOS preview
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'index.html'
+      - 'package*.json'
+      - 'tsconfig.json'
+      - 'vcpkg.json'
+      - 'scripts/stage-macos-ocr.sh'
+      - 'scripts/vcpkg-triplets/**'
+      - '.github/workflows/macos-preview.yml'
+permissions:
+  contents: read
+concurrency:
+  group: macos-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+            triplet: arm64-osx
+          - os: macos-15-intel
+            arch: x64
+            triplet: x64-osx
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '14.0'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Prepare Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Checkout pinned vcpkg
+        uses: actions/checkout@v5
+        with:
+          repository: microsoft/vcpkg
+          ref: 0e54c56a29db185d784a3afeb864b8ca822c1866
+          path: .vcpkg
+          persist-credentials: false
+      - name: Restore OCR build cache
+        uses: actions/cache@v4
+        with:
+          path: .ci-cache/vcpkg
+          key: vcpkg-macos-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json', 'scripts/stage-macos-ocr.sh', 'scripts/vcpkg-triplets/**') }}-v1
+      - name: Build and test the bundled OCR engine
+        run: |
+          ./.vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          ./scripts/stage-macos-ocr.sh "$PWD/.vcpkg/vcpkg" "$RUNNER_TEMP/capture-vcpkg-installed" '${{ matrix.triplet }}'
+      - name: Compile and bundle the preview
+        run: npm run tauri -- build --debug --bundles app
+      - name: Test OCR through the packaged app and create the ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          app='src-tauri/target/debug/bundle/macos/Equinox Capture.app'
+          scoped="$RUNNER_TEMP/Equinox Capture Türkçe/Equinox Capture.app"
+          mkdir -p "$(dirname "$scoped")"
+          ditto "$app" "$scoped"
+          res="$scoped/Contents/Resources/ocr"
+          test -x "$res/engine/tesseract"
+          test -s "$res/engine/licenses/tesseract.txt"
+          test -s "$res/engine/licenses/leptonica.txt"
+          test -s "$res/tessdata/tur.traineddata"
+          test -s "$res/tessdata/eng.traineddata"
+          codesign --force --sign - "$scoped"
+          codesign --verify --deep --strict "$scoped"
+          /usr/bin/env -i HOME="$HOME" PATH=/usr/bin:/bin LANG=en_US.UTF-8 \
+            "$scoped/Contents/MacOS/equinox-capture" --test-bundled-ocr
+          mkdir -p macos-preview
+          archive='equinox-capture-macos-${{ matrix.arch }}-preview.zip'
+          ditto -c -k --keepParent "$scoped" "macos-preview/$archive"
+          printf '%s\n' 'Unsigned for distribution; locally ad hoc signed. Development QA only.' > macos-preview/README.txt
+          (cd macos-preview && shasum -a 256 "$archive" > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: equinox-capture-macos-${{ matrix.arch }}-preview
+          path: macos-preview/
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,31 @@
+name: Bug report / Hata bildirimi
+description: Report a reproducible problem / Tekrarlanabilir bir sorun bildir
+body:
+  - type: input
+    id: build
+    attributes:
+      label: Build / Derleme
+      description: Link to the preview run, version, or commit SHA.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and architecture / İşletim sistemi ve mimari
+      placeholder: Windows 11 x64, macOS 15 arm64
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps / Tekrarlama adımları
+      description: For capture or selection problems, include screen scaling and the number of displays.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual result / Beklenen ve gerçekleşen sonuç
+      description: Include the exact error if available. Crop or redact private content from attachments.
+    validations:
+      required: true

@@ -248,13 +248,15 @@ fn ocr_paths(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
 fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>) -> Result<String, String> {
     let mut process = Command::new(bin);
     process
-        .args(["stdin", "stdout", "--tessdata-dir"])
-        .arg(data)
+        // The Windows CLI uses narrow file APIs for its language models.
+        // Set the Unicode directory through Rust, then pass only an ASCII relative path.
+        .current_dir(data)
+        .args(["stdin", "stdout", "--tessdata-dir", "."])
         .args(["-l", "tur+eng", "--psm", "11"])
         .env("OMP_THREAD_LIMIT", "2")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        .stderr(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -264,13 +266,16 @@ fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>) -> Result<String, S
     let mut stdin = child.stdin.take().ok_or("OCR girişi açılamadı.")?;
     let writer = std::thread::spawn(move || stdin.write_all(&png));
     let result = child.wait_with_output().map_err(|_| "OCR tamamlanamadı.")?;
-    writer
-        .join()
-        .map_err(|_| "OCR girişi tamamlanamadı.")?
-        .map_err(|_| "OCR görüntüyü okuyamadı.")?;
-    if !result.status.success() {
-        return Err("OCR görüntüyü okuyamadı.".into());
+    let written = writer.join().map_err(|_| "OCR girişi tamamlanamadı.")?;
+    let errors = String::from_utf8_lossy(&result.stderr);
+    if errors.contains("Error opening data file") || errors.contains("Failed loading language") {
+        return Err("OCR dil dosyalarını yükleyemedi.".into());
     }
+    if !result.status.success() {
+        let code = result.status.code().map_or_else(|| "?".into(), |n| n.to_string());
+        return Err(format!("OCR işlemi görüntüyü işleyemedi (kod: {code})."));
+    }
+    written.map_err(|_| "Görüntü OCR motoruna gönderilemedi.")?;
     let content = String::from_utf8_lossy(&result.stdout).trim().to_string();
     if content.is_empty() {
         return Err("Seçimde okunabilir metin bulunamadı.".into());
@@ -398,6 +403,24 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
+            // Exercise the packaged executable with its own resource lookup and
+            // PNG pipe without opening the overlay or touching the user's clipboard.
+            #[cfg(all(windows, debug_assertions))]
+            if std::env::args_os().nth(1).is_some_and(|arg| arg == "--test-bundled-ocr") {
+                let result = ocr_paths(app.handle())
+                    .ok_or_else(|| "Packaged resources not found.".to_string())
+                    .and_then(|(bin, data)| {
+                        recognize_text(bin, data, include_bytes!("../fixtures/ocr-demo.png").to_vec())
+                    });
+                match result {
+                    Ok(text) if text.contains("English: Capture the moment.") && text.contains("Sağlıklı") => {
+                        std::process::exit(0);
+                    }
+                    Err(error) if error == "OCR dil dosyalarını yükleyemedi." => std::process::exit(2),
+                    Err(_) => std::process::exit(3),
+                    Ok(_) => std::process::exit(4),
+                }
+            }
             #[cfg(target_os = "macos")]
             {
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);

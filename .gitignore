@@ -5,3 +5,7 @@
 /.DS_Store
 /src-tauri/gen/
 /build/
+/.ci-cache/
+/.vcpkg/
+/src-tauri/ocr/engine/*
+!/src-tauri/ocr/engine/.gitkeep

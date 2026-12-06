@@ -224,19 +224,21 @@ fn ocr_paths(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
     } else {
         "tesseract"
     };
-    let mut candidates = vec![bundled.join(name)];
+    let bundled_engine = bundled.join("engine").join(name);
     #[cfg(target_os = "macos")]
-    candidates
-        .extend(["/opt/homebrew/bin/tesseract", "/usr/local/bin/tesseract"].map(PathBuf::from));
-    #[cfg(target_os = "windows")]
-    for variable in ["ProgramFiles", "ProgramFiles(x86)"] {
-        if let Some(directory) = std::env::var_os(variable) {
-            candidates.push(PathBuf::from(directory).join("Tesseract-OCR").join(name));
-        }
-    }
-    let mut models = vec![bundled.join("tessdata")];
+    let candidates = [
+        bundled_engine,
+        PathBuf::from("/opt/homebrew/bin/tesseract"),
+        PathBuf::from("/usr/local/bin/tesseract"),
+    ];
+    #[cfg(not(target_os = "macos"))]
+    let candidates = [bundled_engine];
+    let models = [bundled.join("tessdata")];
     #[cfg(debug_assertions)]
-    models.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ocr/tessdata"));
+    let models = [
+        models[0].clone(),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ocr/tessdata"),
+    ];
     let finder = models
         .into_iter()
         .find(|p| p.join("eng.traineddata").is_file() && p.join("tur.traineddata").is_file())?;
@@ -249,6 +251,7 @@ fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>) -> Result<String, S
         .args(["stdin", "stdout", "--tessdata-dir"])
         .arg(data)
         .args(["-l", "tur+eng", "--psm", "11"])
+        .env("OMP_THREAD_LIMIT", "2")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());

@@ -40,7 +40,8 @@
     ],
     "resources": {
       "ocr/tessdata/": "ocr/tessdata/",
-      "ocr/LICENSE": "ocr/LICENSE"
+      "ocr/LICENSE": "ocr/LICENSE",
+      "ocr/engine/": "ocr/engine/"
     },
     "macOS": {
       "minimumSystemVersion": "14.0"

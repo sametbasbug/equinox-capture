@@ -1,0 +1,7 @@
+/.dev-tools/
+/node_modules/
+/dist/
+/src-tauri/target/
+/.DS_Store
+/src-tauri/gen/
+/build/

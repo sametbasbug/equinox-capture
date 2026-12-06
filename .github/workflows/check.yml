@@ -1,0 +1,24 @@
+name: Check
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      matrix:
+        os: [macos-15, windows-2025]
+      fail-fast: false
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+      - run: rustup update stable --no-self-update
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: cargo check --locked --manifest-path src-tauri/Cargo.toml

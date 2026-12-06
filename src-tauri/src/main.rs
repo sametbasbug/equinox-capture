@@ -1,0 +1,404 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use image::{DynamicImage, ImageFormat, RgbaImage};
+#[cfg(target_os = "macos")]
+mod macos_capture;
+use std::{
+    borrow::Cow,
+    io::{Cursor, Write},
+    path::PathBuf,
+    process::{Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Mutex,
+    },
+};
+use tauri::{
+    image::Image,
+    ipc::{InvokeBody, Request, Response},
+    menu::MenuBuilder,
+    tray::TrayIconBuilder,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State,
+};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+const MAX_PNG: usize = 48 * 1024 * 1024;
+const SHORTCUT: &str = "CommandOrControl+Shift+2";
+
+fn diagnostic(stage: &str) {
+    if cfg!(debug_assertions) {
+        eprintln!("capture: {stage}");
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn capture_monitor(_: &tauri::WebviewWindow) -> Result<xcap::Monitor, String> {
+    use core_graphics::{
+        event::CGEvent,
+        event_source::{CGEventSource, CGEventSourceStateID},
+    };
+    let position = CGEventSource::new(CGEventSourceStateID::CombinedSessionState)
+        .and_then(CGEvent::new)
+        .map(|e| e.location());
+    if let Ok(p) = position {
+        if let Ok(monitor) = xcap::Monitor::from_point(p.x.floor() as i32, p.y.floor() as i32) {
+            return Ok(monitor);
+        }
+    }
+    primary_capture_monitor()
+}
+#[cfg(not(target_os = "macos"))]
+fn capture_monitor(window: &tauri::WebviewWindow) -> Result<xcap::Monitor, String> {
+    if let Ok(p) = window.cursor_position() {
+        if let Ok(monitor) = xcap::Monitor::from_point(p.x.floor() as i32, p.y.floor() as i32) {
+            return Ok(monitor);
+        }
+    }
+    primary_capture_monitor()
+}
+fn primary_capture_monitor() -> Result<xcap::Monitor, String> {
+    xcap::Monitor::all()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .find(|screen| screen.is_primary().unwrap_or(false))
+        .ok_or("Ana ekran yakalanamadı.".into())
+}
+#[derive(Default)]
+struct Capture {
+    serial: AtomicU64,
+    busy: AtomicBool,
+    ready: AtomicBool,
+    frame: Mutex<Option<(u64, Vec<u8>)>>,
+}
+
+fn encode(image: RgbaImage) -> Result<Vec<u8>, String> {
+    let mut output = Cursor::new(Vec::new());
+    DynamicImage::ImageRgba8(image)
+        .write_to(&mut output, ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok(output.into_inner())
+}
+
+fn begin(app: AppHandle) {
+    let s = app.state::<Capture>();
+    if !s.ready.load(Ordering::Acquire) || s.busy.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let Some(window) = app.get_webview_window("capture") else {
+        s.busy.store(false, Ordering::Release);
+        return;
+    };
+    if window.is_visible().unwrap_or(false) {
+        s.busy.store(false, Ordering::Release);
+        return;
+    }
+    std::thread::spawn(move || {
+        let result = (|| -> Result<(), String> {
+            let s = app.state::<Capture>();
+            let serial = s.serial.fetch_add(1, Ordering::AcqRel) + 1;
+            let demo = cfg!(debug_assertions) && std::env::var_os("EQUINOX_CAPTURE_DEMO").is_some();
+            diagnostic("capture started");
+            let png = if demo {
+                let bounds = window
+                    .primary_monitor()
+                    .map_err(|e| e.to_string())?
+                    .ok_or("Ana ekran bulunamadı.")?;
+                window
+                    .set_position(PhysicalPosition::new(
+                        bounds.position().x + 80,
+                        bounds.position().y + 120,
+                    ))
+                    .map_err(|e| e.to_string())?;
+                window
+                    .set_size(PhysicalSize::new(960, 600))
+                    .map_err(|e| e.to_string())?;
+                include_bytes!("../fixtures/ocr-demo.png").to_vec()
+            } else {
+                let source = capture_monitor(&window)?;
+                let x = source.x().map_err(|e| e.to_string())?;
+                let y = source.y().map_err(|e| e.to_string())?;
+                let w = source.width().map_err(|e| e.to_string())?;
+                let h = source.height().map_err(|e| e.to_string())?;
+                #[cfg(target_os = "macos")]
+                let frame = macos_capture::screenshot(&source)?;
+                #[cfg(not(target_os = "macos"))]
+                let frame = source
+                    .capture_image()
+                    .map_err(|_| "Ekran görüntüsü alınamadı.")?;
+                #[cfg(target_os = "macos")]
+                {
+                    window
+                        .set_position(tauri::LogicalPosition::new(x as f64, y as f64))
+                        .map_err(|e| e.to_string())?;
+                    window
+                        .set_size(tauri::LogicalSize::new(w as f64, h as f64))
+                        .map_err(|e| e.to_string())?;
+                }
+                #[cfg(not(target_os = "macos"))]
+                {
+                    window
+                        .set_position(PhysicalPosition::new(x, y))
+                        .map_err(|e| e.to_string())?;
+                    window
+                        .set_size(PhysicalSize::new(w, h))
+                        .map_err(|e| e.to_string())?;
+                }
+                encode(frame)?
+            };
+            *s.frame.lock().map_err(|e| e.to_string())? = Some((serial, png));
+            diagnostic("frame prepared");
+            window
+                .emit("capture-frame", serial)
+                .map_err(|e| e.to_string())
+        })();
+        let s = app.state::<Capture>();
+        s.busy.store(false, Ordering::Release);
+        if let Err(message) = result {
+            diagnostic("capture failed");
+            if let Ok(mut frame) = s.frame.lock() {
+                *frame = None;
+            }
+            app.dialog()
+                .message(message)
+                .title("Equinox Capture")
+                .show(|_| {});
+        }
+    });
+}
+
+#[tauri::command]
+fn ready(app: AppHandle, state: State<Capture>) {
+    diagnostic("webview ready");
+    if !state.ready.swap(true, Ordering::AcqRel)
+        && cfg!(debug_assertions)
+        && (std::env::var_os("EQUINOX_CAPTURE_DEMO").is_some()
+            || std::env::var_os("EQUINOX_CAPTURE_SMOKE").is_some())
+    {
+        begin(app);
+    }
+}
+#[tauri::command]
+fn get_frame(serial: u64, state: State<Capture>) -> Result<Response, String> {
+    diagnostic("frame requested");
+    let lock = state.frame.lock().map_err(|e| e.to_string())?;
+    lock.as_ref()
+        .filter(|(id, _)| *id == serial)
+        .map(|(_, png)| Response::new(png.clone()))
+        .ok_or_else(|| "Yakalama artık mevcut değil.".into())
+}
+#[tauri::command]
+fn show_capture(
+    serial: u64,
+    window: tauri::WebviewWindow,
+    state: State<Capture>,
+) -> Result<(), String> {
+    let valid = state
+        .frame
+        .lock()
+        .map_err(|e| e.to_string())?
+        .as_ref()
+        .is_some_and(|(id, _)| *id == serial);
+    if !valid {
+        return Err("Yakalama artık mevcut değil.".into());
+    }
+    diagnostic("show overlay");
+    window
+        .show()
+        .and_then(|_| window.set_focus())
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn dismiss(window: tauri::WebviewWindow, state: State<Capture>) -> Result<(), String> {
+    *state.frame.lock().map_err(|e| e.to_string())? = None;
+    window.hide().map_err(|e| e.to_string())
+}
+
+fn ocr_paths(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
+    let res = app.path().resource_dir().ok()?;
+    let bundled = res.join("ocr");
+    let name = if cfg!(windows) {
+        "tesseract.exe"
+    } else {
+        "tesseract"
+    };
+    let mut candidates = vec![bundled.join(name)];
+    #[cfg(target_os = "macos")]
+    candidates
+        .extend(["/opt/homebrew/bin/tesseract", "/usr/local/bin/tesseract"].map(PathBuf::from));
+    #[cfg(target_os = "windows")]
+    for variable in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(directory) = std::env::var_os(variable) {
+            candidates.push(PathBuf::from(directory).join("Tesseract-OCR").join(name));
+        }
+    }
+    let mut models = vec![bundled.join("tessdata")];
+    #[cfg(debug_assertions)]
+    models.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ocr/tessdata"));
+    let finder = models
+        .into_iter()
+        .find(|p| p.join("eng.traineddata").is_file() && p.join("tur.traineddata").is_file())?;
+    Some((candidates.into_iter().find(|p| p.is_file())?, finder))
+}
+
+fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>) -> Result<String, String> {
+    let mut process = Command::new(bin);
+    process
+        .args(["stdin", "stdout", "--tessdata-dir"])
+        .arg(data)
+        .args(["-l", "tur+eng", "--psm", "11"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        process.creation_flags(0x08000000);
+    }
+    let mut child = process.spawn().map_err(|_| "OCR başlatılamadı.")?;
+    let mut stdin = child.stdin.take().ok_or("OCR girişi açılamadı.")?;
+    let writer = std::thread::spawn(move || stdin.write_all(&png));
+    let result = child.wait_with_output().map_err(|_| "OCR tamamlanamadı.")?;
+    writer
+        .join()
+        .map_err(|_| "OCR girişi tamamlanamadı.")?
+        .map_err(|_| "OCR görüntüyü okuyamadı.")?;
+    if !result.status.success() {
+        return Err("OCR görüntüyü okuyamadı.".into());
+    }
+    let content = String::from_utf8_lossy(&result.stdout).trim().to_string();
+    if content.is_empty() {
+        return Err("Seçimde okunabilir metin bulunamadı.".into());
+    }
+    Ok(content)
+}
+
+fn recognize(app: AppHandle, png: Vec<u8>) -> Result<String, String> {
+    let (bin, data) =
+        ocr_paths(&app).ok_or("Türkçe ve İngilizce OCR motoru bu kurulumda hazır değil.")?;
+    let content = recognize_text(bin, data, png)?;
+    if cfg!(debug_assertions) && std::env::var_os("EQUINOX_CAPTURE_DEMO").is_some() {
+        return Ok(format!(
+            "Deneme: {} karakter okundu; pano değiştirilmedi.",
+            content.chars().count()
+        ));
+    }
+    arboard::Clipboard::new()
+        .and_then(|mut clipboard| clipboard.set_text(content))
+        .map_err(|_| "Metin panoya kopyalanamadı.".to_string())?;
+    Ok("Metin panoya kopyalandı".into())
+}
+
+#[tauri::command]
+async fn export_png(app: AppHandle, request: Request<'_>) -> Result<String, String> {
+    let action = request
+        .headers()
+        .get("x-capture-action")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("İşlem belirtilmedi.")?
+        .to_string();
+    let png = match request.body() {
+        InvokeBody::Raw(bytes)
+            if bytes.len() <= MAX_PNG && bytes.starts_with(b"\x89PNG\r\n\x1a\n") =>
+        {
+            bytes.clone()
+        }
+        _ => return Err("Görüntü geçersiz veya çok büyük.".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || match action.as_str() {
+        "copy" => {
+            let mut reader = image::ImageReader::with_format(Cursor::new(&png), ImageFormat::Png);
+            let mut limits = image::Limits::default();
+            limits.max_image_width = Some(16_384);
+            limits.max_image_height = Some(16_384);
+            limits.max_alloc = Some(256 * 1024 * 1024);
+            reader.limits(limits);
+            let rgba = reader
+                .decode()
+                .map_err(|_| "Görüntü okunamadı.")?
+                .into_rgba8();
+            let (w, h) = rgba.dimensions();
+            arboard::Clipboard::new()
+                .and_then(|mut c| {
+                    c.set_image(arboard::ImageData {
+                        width: w as usize,
+                        height: h as usize,
+                        bytes: Cow::Owned(rgba.into_raw()),
+                    })
+                })
+                .map_err(|_| "Görüntü panoya kopyalanamadı.")?;
+            Ok("Görüntü panoya kopyalandı".into())
+        }
+        "save" => {
+            let Some(file) = app
+                .dialog()
+                .file()
+                .set_file_name("Equinox Capture.png")
+                .add_filter("PNG", &["png"])
+                .blocking_save_file()
+            else {
+                return Ok(String::new());
+            };
+            let path = file.into_path().map_err(|_| "Dosya yolu geçersiz.")?;
+            std::fs::write(path, png).map_err(|_| "Görüntü kaydedilemedi.")?;
+            Ok("Görüntü kaydedildi".into())
+        }
+        "ocr" => recognize(app, png),
+        _ => Err("Bilinmeyen işlem.".into()),
+    })
+    .await
+    .map_err(|_| "İşlem tamamlanamadı.".to_string())?
+}
+
+fn main() {
+    tauri::Builder::default()
+        .manage(Capture::default())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .setup(|app| {
+            #[cfg(target_os = "macos")]
+            {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                diagnostic(if core_graphics::access::ScreenCaptureAccess.preflight() {
+                    "screen recording permission granted"
+                } else {
+                    "screen recording permission missing"
+                });
+            }
+            let menu = MenuBuilder::new(app)
+                .text("capture-area", "Alan yakala")
+                .separator()
+                .text("quit", "Çık")
+                .build()?;
+            let _tray = TrayIconBuilder::new()
+                .menu(&menu)
+                .icon(Image::from_bytes(include_bytes!("../icons/icon.png"))?)
+                .tooltip("Equinox Capture")
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "capture-area" => begin(app.clone()),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .build(app)?;
+            if let Err(error) = app
+                .global_shortcut()
+                .on_shortcut(SHORTCUT, |app, _, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        begin(app.clone());
+                    }
+                })
+            {
+                eprintln!("Global shortcut unavailable; use the tray menu: {error}");
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            ready,
+            get_frame,
+            show_capture,
+            dismiss,
+            export_png
+        ])
+        .run(tauri::generate_context!())
+        .expect("Equinox Capture could not start");
+}

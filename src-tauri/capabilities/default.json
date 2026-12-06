@@ -1,0 +1,1 @@
+{"identifier":"capture","description":"Local capture window: listens for frames and invokes project commands.","windows":["capture"],"permissions":["core:event:default"]}

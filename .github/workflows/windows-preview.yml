@@ -4,11 +4,6 @@ on:
   push:
     branches: [main]
     paths:
-      - 'src/**'
-      - 'src-tauri/**'
-      - 'index.html'
-      - 'package*.json'
-      - 'tsconfig.json'
       - 'vcpkg.json'
       - 'scripts/stage-windows-ocr.ps1'
       - '.github/workflows/windows-preview.yml'
@@ -17,6 +12,7 @@ permissions:
 concurrency:
   group: windows-preview-${{ github.ref }}
   cancel-in-progress: true
+# Trusted main pushes warm the shared OCR cache only. Packaging is opt-in.
 jobs:
   preview:
     runs-on: windows-2025
@@ -24,14 +20,18 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
+        if: github.event_name == 'workflow_dispatch'
         with:
           node-version: '24'
           cache: npm
       - name: Prepare Rust
+        if: github.event_name == 'workflow_dispatch'
         run: rustup toolchain install stable --profile minimal --no-self-update
       - name: Install frontend dependencies
+        if: github.event_name == 'workflow_dispatch'
         run: npm ci
       - name: Check selection geometry
+        if: github.event_name == 'workflow_dispatch'
         run: npm test
       - name: Checkout pinned vcpkg
         uses: actions/checkout@v5
@@ -46,6 +46,7 @@ jobs:
           path: .ci-cache/vcpkg
           key: "vcpkg-windows-x64-static-${{ hashFiles('vcpkg.json') }}-v1"
       - name: Restore Rust build cache
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/cache@v4
         with:
           path: |
@@ -59,8 +60,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'vcpkg bootstrap failed' }
           ./scripts/stage-windows-ocr.ps1 -VcpkgExecutable './.vcpkg/vcpkg.exe' -InstallDirectory (Join-Path $env:RUNNER_TEMP 'capture-vcpkg-installed')
       - name: Compile preview and create the NSIS installer
+        if: github.event_name == 'workflow_dispatch'
         run: npm run tauri -- build --debug --bundles nsis
       - name: Collect preview files
+        if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -85,6 +88,7 @@ jobs:
             ForEach-Object { '{0}  {1}' -f $_.Hash.ToLowerInvariant(), [IO.Path]::GetFileName($_.Path) } |
             Set-Content -LiteralPath "$out/SHA256SUMS.txt" -Encoding utf8
       - name: Test OCR through the packaged portable app
+        if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: |
           $portable = Join-Path $env:RUNNER_TEMP 'Capture Türkçe 字'
@@ -100,6 +104,7 @@ jobs:
           }
           Write-Host 'The portable executable recognized bilingual text from a Unicode install path.'
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: equinox-capture-windows-x64-preview
           path: windows-preview

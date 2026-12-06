@@ -1,13 +1,9 @@
 name: macOS preview
 on:
   workflow_dispatch:
-  pull_request:
+  push:
+    branches: [main]
     paths:
-      - 'src/**'
-      - 'src-tauri/**'
-      - 'index.html'
-      - 'package*.json'
-      - 'tsconfig.json'
       - 'vcpkg.json'
       - 'scripts/stage-macos-ocr.sh'
       - 'scripts/vcpkg-triplets/**'
@@ -17,6 +13,7 @@ permissions:
 concurrency:
   group: macos-preview-${{ github.ref }}
   cancel-in-progress: true
+# Trusted main pushes warm the shared OCR cache only. Packaging is opt-in.
 jobs:
   preview:
     runs-on: ${{ matrix.os }}
@@ -38,12 +35,15 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@v5
+        if: github.event_name == 'workflow_dispatch'
         with:
           node-version: '24'
           cache: npm
       - name: Prepare Rust
+        if: github.event_name == 'workflow_dispatch'
         run: rustup toolchain install stable --profile minimal --no-self-update
       - name: Install frontend dependencies
+        if: github.event_name == 'workflow_dispatch'
         run: npm ci
       - name: Checkout pinned vcpkg
         uses: actions/checkout@v5
@@ -62,8 +62,10 @@ jobs:
           ./.vcpkg/bootstrap-vcpkg.sh -disableMetrics
           ./scripts/stage-macos-ocr.sh "$PWD/.vcpkg/vcpkg" "$RUNNER_TEMP/capture-vcpkg-installed" '${{ matrix.triplet }}'
       - name: Compile and bundle the preview
+        if: github.event_name == 'workflow_dispatch'
         run: npm run tauri -- build --debug --bundles app
       - name: Test OCR through the packaged app and create the ZIP
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail
@@ -87,6 +89,7 @@ jobs:
           printf '%s\n' 'Unsigned for distribution; locally ad hoc signed. Development QA only.' > macos-preview/README.txt
           (cd macos-preview && shasum -a 256 "$archive" > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: equinox-capture-macos-${{ matrix.arch }}-preview
           path: macos-preview/

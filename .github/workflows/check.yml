@@ -29,8 +29,24 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-      - run: rustup update stable --no-self-update
+      - name: Prepare Rust
+        id: rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Reuse Rust dependencies and check outputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            src-tauri/target
+          key: cargo-check-${{ matrix.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}-v1
       - run: npm ci
       - run: npm test
       - run: npm run build
       - run: cargo check --locked --manifest-path src-tauri/Cargo.toml
+        env:
+          CARGO_INCREMENTAL: '0'

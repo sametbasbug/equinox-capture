@@ -10,6 +10,7 @@ on:
       - 'tsconfig.json'
       - 'vcpkg.json'
       - 'scripts/stage-macos-ocr.sh'
+      - 'scripts/vcpkg-triplets/**'
       - '.github/workflows/macos-preview.yml'
 permissions:
   contents: read
@@ -55,7 +56,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-cache/vcpkg
-          key: vcpkg-macos-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json', 'scripts/stage-macos-ocr.sh') }}-v1
+          key: vcpkg-macos-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json', 'scripts/stage-macos-ocr.sh', 'scripts/vcpkg-triplets/**') }}-v1
       - name: Build and test the bundled OCR engine
         run: |
           ./.vcpkg/bootstrap-vcpkg.sh -disableMetrics
@@ -67,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           app='src-tauri/target/debug/bundle/macos/Equinox Capture.app'
-          scoped="$RUNNER_TEMP/Equinox Capture Türkçe /Equinox Capture.app"
+          scoped="$RUNNER_TEMP/Equinox Capture Türkçe/Equinox Capture.app"
           mkdir -p "$(dirname "$scoped")"
           ditto "$app" "$scoped"
           res="$scoped/Contents/Resources/ocr"

@@ -22,7 +22,7 @@ export MACOSX_DEPLOYMENT_TARGET=14.0
 export VCPKG_BINARY_SOURCES="clear;files,$cache,readwrite"
 export VCPKG_DISABLE_METRICS=1
 "$vcpkg" install --x-manifest-root="$root" --x-install-root="$install_dir" \
-    --triplet="$triplet" --host-triplet="$triplet" --disable-metrics
+    --overlay-triplets="$root/scripts/vcpkg-triplets" --triplet="$triplet" --host-triplet="$triplet" --disable-metrics
 installed="$install_dir/$triplet"
 staged="$engine/tesseract"
 install -m 755 "$installed/tools/tesseract/tesseract" "$staged"

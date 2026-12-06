@@ -11,9 +11,11 @@ Select a region, mark it up if you like, then copy it or save it as a PNG. **Met
 ## Try the preview
 
 - **Windows x64:** Open a successful [Windows preview](https://github.com/sametbasbug/equinox-capture/actions/workflows/windows-preview.yml) run and download the `equinox-capture-windows-x64-preview` artifact. Extract the entire ZIP and run `portable/equinox-capture.exe`. OCR and both language models are bundled.
-- **macOS 14+:** Run from source. Grant Screen Recording permission on first use. OCR currently uses Homebrew Tesseract; bundling the macOS engine is still in progress.
+- **macOS 14+:** Choose the Apple Silicon (arm64) or Intel (x64) artifact from [macOS preview](https://github.com/sametbasbug/equinox-capture/actions/workflows/macos-preview.yml), then extract the ZIP inside it. The OCR engine and both language models are included. Grant Screen Recording permission on first use.
 
-These are unsigned development builds. Mixed-DPI configurations and Windows ARM64 have not been validated.
+Both platforms share the same toolbar for capture, annotation, PNG export, clipboard, and offline OCR.
+
+These are development builds without distribution signatures. Mixed-DPI configurations and Windows ARM64 have not been validated.
 
 | Action | Shortcut or control |
 | --- | --- |
@@ -35,6 +37,6 @@ npm test
 npm run tauri -- dev
 ```
 
-The UI uses TypeScript and Canvas. Rust handles the desktop integration, with ScreenCaptureKit on macOS and XCap on Windows. Offline OCR uses [Tesseract](https://github.com/tesseract-ocr/tesseract) with [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0). See the [language-model license](../src-tauri/ocr/LICENSE); Windows packages also ship dependency notices.
+The UI uses TypeScript and Canvas. Rust handles the desktop integration, with ScreenCaptureKit on macOS and XCap on Windows. Offline OCR uses [Tesseract](https://github.com/tesseract-ocr/tesseract) with [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0). See the [language-model license](../src-tauri/ocr/LICENSE); the packages also ship dependency notices. Source-only macOS development can use Homebrew Tesseract if a bundled engine is not staged.
 
 [Report a bug](https://github.com/sametbasbug/equinox-capture/issues/new/choose) with the build link, operating system, and steps to reproduce it.

@@ -1,18 +1,41 @@
-# Equinox Capture
+<p align="center"><img src="src-tauri/icons/icon.png" alt="" width="72" height="72"></p>
+<h1 align="center">Equinox Capture</h1>
+<p align="center">Windows ve macOS için sade, yerel ekran yakalama aracı.</p>
+<p align="center">
+  <a href="https://github.com/sametbasbug/equinox-capture/actions/workflows/check.yml"><img alt="Windows ve macOS derleme kontrolleri" src="https://github.com/sametbasbug/equinox-capture/actions/workflows/check.yml/badge.svg?branch=main"></a>
+  · <a href="docs/README.en.md">English</a>
+</p>
 
-Lightshot tarzı, yerel ekran yakalama aracı. **Geliştirme prototipi; son kullanıcı paketi değildir.**
+![Equinox Capture alan seçimi ve düzenleme araç çubuğu](docs/capture-preview.png)
 
-## Akış
+*Uygulamanın arayüzü, örnek masaüstü üzerinde.*
 
-- Tray/menü çubuğundan **Alan yakala** veya macOS’ta **⌘⇧2**, Windows’ta **Ctrl+Shift+2**.
-- Alanı sürükle; seçili alanı taşı veya tutamaçlarından boyutlandır. Kalem, ok, çizgi, dikdörtgen, elips, metin ve pikselleştirme var.
-- **Kopyala** veya Enter görüntüyü panoya gönderir; **Kaydet** PNG olarak kaydeder.
-- **Metni al** seçilen orijinal alanda Türkçe ve İngilizce OCR yapar ve metni panoya yazar. OCR için görüntü internete gönderilmez.
-- **Esc** seçimi iptal eder. Yerel bellekteki yakalama, seçimden çıkınca bırakılır.
+Bir alan seç, gerekiyorsa işaretle, sonra panoya kopyala ya da PNG olarak kaydet.
+**Metni al**, seçtiğin görüntüdeki Türkçe ve İngilizce metni panoya kopyalar. Görüntü veya metin internete gönderilmez; hesap ya da telemetri yoktur.
+
+## Önizlemeyi dene
+
+**Windows x64:** [Windows preview](https://github.com/sametbasbug/equinox-capture/actions/workflows/windows-preview.yml) sayfasındaki başarılı bir çalıştırmadan `equinox-capture-windows-x64-preview` çıktısını indir. ZIP'in tamamını çıkar ve `portable/equinox-capture.exe` dosyasını çalıştır. OCR motoru ve iki dil dosyası dahildir; ayrıca Tesseract kurmak gerekmez.
+
+**macOS 14+:** Şimdilik [kaynak koddan çalıştır](#geliştirme). İlk ekran yakalamada Ekran Kaydı izni gerekir. macOS’ta OCR için şimdilik Homebrew Tesseract kullanılır; motor paketleme henüz tamamlanmadı.
+
+Bu bir geliştirme önizlemesi. Test paketleri imzasızdır; test edilen makineler dışında, özellikle farklı DPI’lı ekranlarda ve ARM64 Windows’ta, uyumluluk henüz doğrulanmadı.
+
+## Kullanım
+
+| İşlem | Kısayol veya düğme |
+| --- | --- |
+| Alan yakala | Windows: `Ctrl+Shift+2` · macOS: `⌘⇧2` · ya da sistem tepsisi/menü çubuğu |
+| Görüntüyü kopyala | **Kopyala** veya `Enter` |
+| PNG kaydet | **Kaydet** |
+| Metni kopyala | **Metni al** |
+| Seçimden çık | `Esc` |
+
+Seçimi taşımak için içinden, boyutlandırmak için tutamaçlarından sürükle. Araç çubuğunda kalem, ok, çizgi, dikdörtgen, elips, metin, pikselleştirme ve geri alma var.
 
 ## Geliştirme
 
-Node.js 22.12+ (ya da 24+), Rust stable ve [Tauri platform ön koşulları](https://v2.tauri.app/start/prerequisites/) gerekir.
+[Tauri 2](https://v2.tauri.app/start/prerequisites/) ön koşulları, Rust stable ve Node.js 24 gerekir. Arayüz TypeScript ve Canvas, masaüstü katmanı Rust ile yazıldı. Yakalamada macOS ScreenCaptureKit, Windows XCap kullanıyor.
 
 ```sh
 npm ci
@@ -20,19 +43,6 @@ npm test
 npm run tauri -- dev
 ```
 
-Mac debug uygulaması: `npm run tauri -- build --debug --bundles app`. İmzasız yerel test çıktısı gerekirse ad hoc imzalanabilir; bu, dağıtım imzasının yerine geçmez. macOS 14+ ekran yakalama ScreenCaptureKit ve Ekran Kaydı izni kullanır. Windows yakalama yolu XCap kullanır. `EQUINOX_CAPTURE_DEMO=1` ile debug binary çalıştırılırsa masaüstü yerine sabit test görseli kullanılır.
+OCR, [Tesseract](https://github.com/tesseract-ocr/tesseract) ve [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0) kullanıyor. Dil verilerinin lisansı [depoda](src-tauri/ocr/LICENSE); Windows paketi motorun ve bağımlılıklarının bildirimlerini de içerir.
 
-Türkçe/İngilizce [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0) veri dosyaları ve lisans pakete dahil. Prototip yerel Tesseract 5'i kullanır; motor ve dinamik bağımlılıkları henüz kurulum paketine dahil değildir. macOS prototipi varsayılan Homebrew konumlarına, Windows prototipi standart Tesseract-OCR kurulum dizinlerine bakar.
-
-## Mac mini ilk doğrulaması
-
-Apple Silicon üzerinde debug uygulama derlendi. ScreenCaptureKit gerçek ekranı alıp seçim penceresini açtı; Esc pencereyi kapattı. Sabit test görselinde alan seçme, ok çizme, PNG dışa aktarma ve uygulama içinden Türkçe/İngilizce OCR doğrulandı. Saf koordinat dönüşümü ve sınır testleri geçti. Etkileşimli debug kontrolünde OCR kullanıcının panosuna dokunmaz; normal mod metni panoya yazar. Windows canlı doğrulaması, gerçek ortamda kısayoldan yakalama ve pano uçtan uca kontrolü henüz yapılmadı.
-
-## Sürüm öncesi
-
-- Gerçek ekran yakalama: Windows ve macOS'ta canlı test; karışık DPI, ekran dizilimi, tam ekran ve kısayol çakışmaları.
-- Açık/koyu palet ve kısayol ayarı.
-- Tesseract çalıştırılabilir dosyası ve bağımlılıklarını iki platformda paketleme; çevrimdışı kurulum testi.
-- Gecikme, bellek ve OCR doğruluğu ölçümleri; imzalı paketler ve ARM64/x64 testleri.
-
-Hesap, bulut, telemetri, sohbet veya ajan kolu yok.
+Bir sorun bulduysan [issue aç](https://github.com/sametbasbug/equinox-capture/issues/new/choose). Sürüm veya derleme bağlantısını, işletim sistemini ve sorunu tekrar oluşturma adımlarını ekle.

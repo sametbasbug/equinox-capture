@@ -1,4 +1,4 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 use image::{DynamicImage, ImageFormat, RgbaImage};
 #[cfg(target_os = "macos")]
@@ -10,6 +10,7 @@ use std::{
     process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc::sync_channel,
         Mutex,
     },
 };
@@ -68,6 +69,7 @@ fn primary_capture_monitor() -> Result<xcap::Monitor, String> {
 struct Capture {
     serial: AtomicU64,
     busy: AtomicBool,
+    saving: AtomicBool,
     ready: AtomicBool,
     frame: Mutex<Option<(u64, Vec<u8>)>>,
 }
@@ -82,7 +84,7 @@ fn encode(image: RgbaImage) -> Result<Vec<u8>, String> {
 
 fn begin(app: AppHandle) {
     let s = app.state::<Capture>();
-    if !s.ready.load(Ordering::Acquire) || s.busy.swap(true, Ordering::AcqRel) {
+    if !s.ready.load(Ordering::Acquire) || s.saving.load(Ordering::Acquire) || s.busy.swap(true, Ordering::AcqRel) {
         return;
     }
     let Some(window) = app.get_webview_window("capture") else {
@@ -289,8 +291,56 @@ fn recognize(app: AppHandle, png: Vec<u8>) -> Result<String, String> {
     Ok("Metin panoya kopyalandı".into())
 }
 
+struct SaveGuard<'a>(&'a AtomicBool);
+
+impl Drop for SaveGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+async fn save_png(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    png: Vec<u8>,
+) -> Result<String, String> {
+    let state = app.state::<Capture>();
+    if state.saving.swap(true, Ordering::AcqRel) {
+        return Err("Bir kayıt işlemi zaten açık.".into());
+    }
+    let _saving = SaveGuard(&state.saving);
+
+    // A standalone Windows picker must never be obscured by the frozen always-on-top overlay.
+    // Its selection and editor state stay alive in the hidden webview.
+    #[cfg(target_os = "windows")]
+    window.hide().map_err(|_| "Yakalama penceresi gizlenemedi.")?;
+
+    let (tx, rx) = sync_channel(1);
+    let picker = app.dialog().file().set_title("Equinox Capture | PNG kaydet")
+        .set_file_name("Equinox Capture.png").add_filter("PNG", &["png"]);
+    #[cfg(not(target_os = "windows"))]
+    let picker = picker.set_parent(&window);
+    picker.save_file(move |file| { let _ = tx.try_send(file); });
+
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = rx.recv().map_err(|_| "Kaydetme penceresi kapanırken hata oluştu.")? else {
+            return Ok(String::new());
+        };
+        let path = file.into_path().map_err(|_| "Dosya yolu geçersiz.")?;
+        std::fs::write(path, png).map_err(|_| "Görüntü kaydedilemedi.")?;
+        Ok("Görüntü kaydedildi".into())
+    }).await.map_err(|_| "Kaydetme işlemi tamamlanamadı.".to_string()).and_then(|output| output);
+
+    #[cfg(target_os = "windows")]
+    if !matches!(&result, Ok(message) if !message.is_empty()) {
+        window.show().and_then(|_| window.set_focus())
+            .map_err(|_| "Kaydetme penceresi kapandı ama seçim yeniden gösterilemedi.")?;
+    }
+    result
+}
+
 #[tauri::command]
-async fn export_png(app: AppHandle, request: Request<'_>) -> Result<String, String> {
+async fn export_png(app: AppHandle, window: tauri::WebviewWindow, request: Request<'_>) -> Result<String, String> {
     let action = request
         .headers()
         .get("x-capture-action")
@@ -305,6 +355,9 @@ async fn export_png(app: AppHandle, request: Request<'_>) -> Result<String, Stri
         }
         _ => return Err("Görüntü geçersiz veya çok büyük.".into()),
     };
+    if action == "save" {
+        return save_png(app, window, png).await;
+    }
     tauri::async_runtime::spawn_blocking(move || match action.as_str() {
         "copy" => {
             let mut reader = image::ImageReader::with_format(Cursor::new(&png), ImageFormat::Png);
@@ -328,20 +381,6 @@ async fn export_png(app: AppHandle, request: Request<'_>) -> Result<String, Stri
                 })
                 .map_err(|_| "Görüntü panoya kopyalanamadı.")?;
             Ok("Görüntü panoya kopyalandı".into())
-        }
-        "save" => {
-            let Some(file) = app
-                .dialog()
-                .file()
-                .set_file_name("Equinox Capture.png")
-                .add_filter("PNG", &["png"])
-                .blocking_save_file()
-            else {
-                return Ok(String::new());
-            };
-            let path = file.into_path().map_err(|_| "Dosya yolu geçersiz.")?;
-            std::fs::write(path, png).map_err(|_| "Görüntü kaydedilemedi.")?;
-            Ok("Görüntü kaydedildi".into())
         }
         "ocr" => recognize(app, png),
         _ => Err("Bilinmeyen işlem.".into()),

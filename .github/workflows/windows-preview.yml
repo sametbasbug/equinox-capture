@@ -103,6 +103,40 @@ jobs:
             throw "Portable OCR test failed (2: language files, 3: recognition failed, 4: text mismatch): $($app.ExitCode)"
           }
           Write-Host 'The portable executable recognized bilingual text from a Unicode install path.'
+      - name: Verify NSIS install, bundled OCR, and uninstall
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = @(Get-ChildItem -LiteralPath 'windows-preview/installer' -File -Filter '*-setup.exe')
+          if ($setup.Count -ne 1) { throw 'Expected one preview installer' }
+          $install = Join-Path $env:RUNNER_TEMP 'Capture NSIS Türkçe'
+          if (Test-Path -LiteralPath $install) { throw 'Expected a clean install directory' }
+          $uninstall = Join-Path $install 'uninstall.exe'
+          try {
+            # NSIS requires /D last and unquoted, even with spaces in the path.
+            $installer = Start-Process -FilePath $setup[0].FullName -ArgumentList "/S /D=$install" -PassThru -Wait
+            if ($installer.ExitCode -ne 0) { throw "Installation failed: $($installer.ExitCode)" }
+            $appPath = Join-Path $install 'equinox-capture.exe'
+            $app = Start-Process -FilePath $appPath -WorkingDirectory (Join-Path $env:SystemRoot 'System32') -ArgumentList '--test-bundled-ocr' -PassThru -WindowStyle Hidden
+            if (-not $app.WaitForExit(30000)) {
+              $app.Kill()
+              throw 'The installed OCR self-test timed out'
+            }
+            if ($app.ExitCode -ne 0) { throw "Installed OCR self-test failed: $($app.ExitCode)" }
+            Write-Host 'Installed app recognized Turkish and English text.'
+          } finally {
+            if (Test-Path -LiteralPath $uninstall -PathType Leaf) {
+              $removal = Start-Process -FilePath $uninstall -WorkingDirectory $env:RUNNER_TEMP -ArgumentList '/S' -PassThru -Wait
+              if ($removal.ExitCode -ne 0) { throw "Uninstall failed: $($removal.ExitCode)" }
+              foreach ($file in @('equinox-capture.exe', 'uninstall.exe', 'ocr/engine', 'ocr/tessdata')) {
+                if (Test-Path -LiteralPath (Join-Path $install $file)) { throw "Uninstall left behind $file" }
+              }
+              Write-Host 'Uninstall removed the application and OCR resources.'
+            } else {
+              throw 'Setup did not install an uninstaller'
+            }
+          }
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with:

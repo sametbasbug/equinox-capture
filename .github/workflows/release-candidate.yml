@@ -341,7 +341,7 @@ jobs:
         if: matrix.phase == 'package'
         shell: pwsh
         run: |
-          if ('${{ steps.release-deps.outputs.cache-hit }}' -ne 'true' -or '${{ steps.staged-ocr.outputs.cache-hit }}' -ne 'true') {
+          if ('${{ steps.release-deps.outputs.cache-hit }}' -ne 'true' -or '${{ steps.ocr-ready.outputs.ready }}' -ne 'true') {
             throw 'Run Release candidate with prepare_cache=true on main before packaging.'
           }
       - name: Stage licenses and build the optimized installer and executable

@@ -15,3 +15,8 @@ export function pixelBounds(r: Rect, width: number, height: number): Rect {
   return { x,y,w:clamp(Math.ceil(r.x+r.w),x,width)-x,h:clamp(Math.ceil(r.y+r.h),y,height)-y };
 }
 export function contains(r:Rect,p:Point) {return p.x>=r.x&&p.y>=r.y&&p.x<=r.x+r.w&&p.y<=r.y+r.h;}
+
+export function validRgbaFrame(width:number,height:number,byteLength:number) {
+ return Number.isInteger(width) && Number.isInteger(height) && width>0 && height>0
+  && width<=16384 && height<=16384 && width*height<=64_000_000 && byteLength===width*height*4;
+}

@@ -5,7 +5,7 @@ mod preferences;
 mod windows_keypad;
 use preferences::{OcrLanguage, Preferences, SaveFormat, Settings};
 
-use image::{DynamicImage, ImageFormat, RgbaImage};
+use image::{ImageFormat, RgbaImage};
 #[cfg(target_os = "macos")]
 mod macos_capture;
 use std::{
@@ -13,6 +13,7 @@ use std::{
     io::{Cursor, Write},
     path::PathBuf,
     process::{Command, Stdio},
+    time::Instant,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::sync_channel,
@@ -76,15 +77,34 @@ struct Capture {
     busy: AtomicBool,
     saving: AtomicBool,
     ready: AtomicBool,
-    frame: Mutex<Option<(u64, Vec<u8>)>>,
+    frame: Mutex<Option<PendingFrame>>,
 }
 
-fn encode(image: RgbaImage) -> Result<Vec<u8>, String> {
-    let mut output = Cursor::new(Vec::new());
-    DynamicImage::ImageRgba8(image)
-        .write_to(&mut output, ImageFormat::Png)
-        .map_err(|e| e.to_string())?;
-    Ok(output.into_inner())
+struct PendingFrame {
+    serial: u64,
+    rgba: Option<Vec<u8>>,
+    requested: Instant,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FrameInfo {
+    serial: u64,
+    width: u32,
+    height: u32,
+    copy_on_select: bool,
+}
+
+const MAX_FRAME_PIXELS: u64 = 64_000_000;
+
+fn validate_frame(image: &RgbaImage) -> Result<(), String> {
+    let (width, height) = image.dimensions();
+    if width == 0 || height == 0 || width > 16_384 || height > 16_384
+        || u64::from(width) * u64::from(height) > MAX_FRAME_PIXELS
+    {
+        return Err("Ekran boyutu desteklenmiyor.".into());
+    }
+    Ok(())
 }
 
 fn begin(app: AppHandle) {
@@ -100,13 +120,14 @@ fn begin(app: AppHandle) {
         s.busy.store(false, Ordering::Release);
         return;
     }
+    let requested = Instant::now();
     std::thread::spawn(move || {
         let result = (|| -> Result<(), String> {
             let s = app.state::<Capture>();
             let serial = s.serial.fetch_add(1, Ordering::AcqRel) + 1;
             let demo = cfg!(debug_assertions) && std::env::var_os("EQUINOX_CAPTURE_DEMO").is_some();
             diagnostic("capture started");
-            let png = if demo {
+            let image = if demo {
                 let bounds = window
                     .primary_monitor()
                     .map_err(|e| e.to_string())?
@@ -120,19 +141,14 @@ fn begin(app: AppHandle) {
                 window
                     .set_size(PhysicalSize::new(960, 600))
                     .map_err(|e| e.to_string())?;
-                include_bytes!("../fixtures/ocr-demo.png").to_vec()
+                image::load_from_memory(include_bytes!("../fixtures/ocr-demo.png"))
+                    .map_err(|e| e.to_string())?.into_rgba8()
             } else {
                 let source = capture_monitor(&window)?;
                 let x = source.x().map_err(|e| e.to_string())?;
                 let y = source.y().map_err(|e| e.to_string())?;
                 let w = source.width().map_err(|e| e.to_string())?;
                 let h = source.height().map_err(|e| e.to_string())?;
-                #[cfg(target_os = "macos")]
-                let frame = macos_capture::screenshot(&source)?;
-                #[cfg(not(target_os = "macos"))]
-                let frame = source
-                    .capture_image()
-                    .map_err(|_| "Ekran görüntüsü alınamadı.")?;
                 #[cfg(target_os = "macos")]
                 {
                     window
@@ -151,21 +167,32 @@ fn begin(app: AppHandle) {
                         .set_size(PhysicalSize::new(w, h))
                         .map_err(|e| e.to_string())?;
                 }
-                encode(frame)?
+                #[cfg(target_os = "macos")]
+                let frame = macos_capture::screenshot(&source)?;
+                #[cfg(not(target_os = "macos"))]
+                let frame = source.capture_image().map_err(|_| "Ekran görüntüsü alınamadı.")?;
+                frame
             };
-            *s.frame.lock().map_err(|e| e.to_string())? = Some((serial, png));
-            diagnostic("frame prepared");
+            validate_frame(&image)?;
+            let (width, height) = image.dimensions();
+            let copy_on_select = app.try_state::<Settings>().is_some_and(|settings| settings.preferences().copy_on_select);
+            *s.frame.lock().map_err(|e| e.to_string())? = Some(PendingFrame {
+                serial, rgba: Some(image.into_raw()), requested,
+            });
+            if cfg!(debug_assertions) {
+                eprintln!("capture: frame ready after {} ms", requested.elapsed().as_millis());
+            }
             window
-                .emit("capture-frame", serial)
+                .emit("capture-frame", FrameInfo { serial, width, height, copy_on_select })
                 .map_err(|e| e.to_string())
         })();
-        let s = app.state::<Capture>();
-        s.busy.store(false, Ordering::Release);
         if let Err(message) = result {
+            let s = app.state::<Capture>();
             diagnostic("capture failed");
             if let Ok(mut frame) = s.frame.lock() {
                 *frame = None;
             }
+            s.busy.store(false, Ordering::Release);
             app.dialog()
                 .message(message)
                 .title("Equinox Capture")
@@ -190,10 +217,11 @@ fn ready(app: AppHandle, window: tauri::WebviewWindow, state: State<Capture>) {
 fn get_frame(serial: u64, window: tauri::WebviewWindow, state: State<Capture>) -> Result<Response, String> {
     ensure_capture(&window)?;
     diagnostic("frame requested");
-    let lock = state.frame.lock().map_err(|e| e.to_string())?;
-    lock.as_ref()
-        .filter(|(id, _)| *id == serial)
-        .map(|(_, png)| Response::new(png.clone()))
+    let mut lock = state.frame.lock().map_err(|e| e.to_string())?;
+    lock.as_mut()
+        .filter(|frame| frame.serial == serial)
+        .and_then(|frame| frame.rgba.take())
+        .map(Response::new)
         .ok_or_else(|| "Yakalama artık mevcut değil.".into())
 }
 #[tauri::command]
@@ -203,26 +231,41 @@ fn show_capture(
     state: State<Capture>,
 ) -> Result<(), String> {
     ensure_capture(&window)?;
-    let valid = state
-        .frame
-        .lock()
-        .map_err(|e| e.to_string())?
-        .as_ref()
-        .is_some_and(|(id, _)| *id == serial);
-    if !valid {
-        return Err("Yakalama artık mevcut değil.".into());
+    let requested = state.frame.lock().map_err(|e| e.to_string())?
+        .as_ref().filter(|frame| frame.serial == serial && frame.rgba.is_none())
+        .map(|frame| frame.requested)
+        .ok_or("Yakalama artık mevcut değil.")?;
+    let result = window.show().and_then(|_| window.set_focus()).map_err(|e| e.to_string());
+    state.busy.store(false, Ordering::Release);
+    if cfg!(debug_assertions) && result.is_ok() {
+        eprintln!("capture: overlay ready after {} ms", requested.elapsed().as_millis());
     }
-    diagnostic("show overlay");
-    window
-        .show()
-        .and_then(|_| window.set_focus())
-        .map_err(|e| e.to_string())
+    result
 }
+
+#[tauri::command]
+fn abort_capture(serial: u64, window: tauri::WebviewWindow, state: State<Capture>) -> Result<(), String> {
+    ensure_capture(&window)?;
+    let mut frame = state.frame.lock().map_err(|e| e.to_string())?;
+    if frame.as_ref().is_some_and(|frame| frame.serial == serial) {
+        *frame = None;
+        drop(frame);
+        let result = window.hide().map_err(|e| e.to_string());
+        state.busy.store(false, Ordering::Release);
+        result?;
+        window.app_handle().dialog().message("Ekran görüntüsü gösterilemedi. Tekrar dene.")
+            .title("Equinox Capture").show(|_| {});
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn dismiss(window: tauri::WebviewWindow, state: State<Capture>) -> Result<(), String> {
     ensure_capture(&window)?;
+    window.hide().map_err(|e| e.to_string())?;
     *state.frame.lock().map_err(|e| e.to_string())? = None;
-    window.hide().map_err(|e| e.to_string())
+    state.busy.store(false, Ordering::Release);
+    Ok(())
 }
 
 fn bundled_ocr_paths(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
@@ -518,6 +561,21 @@ fn unregister_capture_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), St
     Ok(())
 }
 
+#[cfg(windows)]
+fn disable_capture_animation(window: &tauri::WebviewWindow) {
+    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
+    if let Ok(hwnd) = window.hwnd() {
+        let disabled: i32 = 1;
+        // Per-window DWM preference. User animation settings remain unchanged.
+        unsafe {
+            DwmSetWindowAttribute(
+                hwnd.0, DWMWA_TRANSITIONS_FORCEDISABLED as u32,
+                (&disabled as *const i32).cast(), std::mem::size_of::<i32>() as u32,
+            );
+        }
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Capture::default())
@@ -559,6 +617,10 @@ fn main() {
                     "screen recording permission missing"
                 });
             }
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("capture") {
+                disable_capture_animation(&window);
+            }
             let menu = MenuBuilder::new(app)
                 .text("capture-area", "Alan yakala")
                 .separator()
@@ -596,6 +658,7 @@ fn main() {
             ready,
             get_frame,
             show_capture,
+            abort_capture,
             dismiss,
             export_png,
             capture_options,

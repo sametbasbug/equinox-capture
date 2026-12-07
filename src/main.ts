@@ -1,6 +1,6 @@
 import {invoke, isTauri} from '@tauri-apps/api/core';
 import {listen} from '@tauri-apps/api/event';
-import {clamp,contains,pixelBounds,rect,screenPoint,type Point,type Rect} from './selection.ts';
+import {clamp,contains,pixelBounds,rect,screenPoint,validRgbaFrame,type Point,type Rect} from './selection.ts';
 import './style.css';
 
 const native = isTauri();
@@ -21,16 +21,17 @@ type Tool = 'cursor'|'pen'|'arrow'|'line'|'box'|'oval'|'text'|'pixel';
 type Mark = {tool:Exclude<Tool,'cursor'>;points:Point[];color:string;text?:string};
 const tools: Array<[Tool,string]> = [['cursor','Seçim'],['pen','Kalem'],['arrow','Ok'],['line','Çizgi'],['box','Dikdörtgen'],['oval','Elips'],['text','Metin'],['pixel','Pikselleştir']];
 const button = (id:string,label:string, word=false) => '<button type="button" data-action="'+id+'" title="'+label+'" aria-label="'+label+'">'+icon(glyph[id])+(word?'<span>'+label+'</span>':'')+'</button>';
-root.innerHTML = '<img id="frame" alt="" draggable="false"><canvas id="marks" aria-hidden="true"></canvas><div id="hit"></div><div id="selection" hidden></div>'+
+root.innerHTML = '<canvas id="frame" aria-hidden="true"></canvas><canvas id="marks" aria-hidden="true"></canvas><div id="hit"></div><div id="selection" hidden></div>'+
  '<div id="tip"><strong>Alan seç</strong><span>Sürükleyerek başla</span><kbd title="İptal">Esc</kbd></div>'+
  '<div id="measure" hidden></div><div id="bar" role="toolbar" aria-label="Yakalama araçları" hidden>'+
  tools.map(([id,label])=>button(id,label)).join('')+'<label id="colour" title="Çizim rengi"><input type="color" aria-label="Çizim rengi" value="#f05a67"></label><i></i>'+
  button('undo','Geri al')+button('redo','Yinele')+'<i></i>'+button('ocr','Metni al',true)+button('save','Kaydet',true)+button('copy','Kopyala',true)+button('close','Kapat')+'</div>'+
  '<output id="notice" aria-live="polite"></output>';
 const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
-const frame=$<HTMLImageElement>('frame'), overlay=$<HTMLCanvasElement>('marks'), hit=$('hit'), sel=$('selection');
+const frame=$<HTMLCanvasElement>('frame'), overlay=$<HTMLCanvasElement>('marks'), hit=$('hit'), sel=$('selection');
 const bar=$('bar'), measure=$('measure'), tip=$('tip'), notice=$('notice');
 const context=overlay.getContext('2d')!;
+const raster=frame.getContext('2d',{alpha:false})!;
 const color=root.querySelector<HTMLInputElement>('input[type=color]')!;
 let width=0,height=0,active:Rect|null=null,anchor:Point|null=null,move:{original:Rect;at:Point}|null=null;
 let resize:{original:Rect;h:-1|0|1;v:-1|0|1}|null=null;
@@ -40,7 +41,8 @@ let editing:HTMLInputElement|null=null;
 let drawId=0;
 type CaptureOptions = {copyOnSelect:boolean; saveFormat:'png'|'jpeg'; jpegQuality:number};
 const defaultOptions:CaptureOptions={copyOnSelect:false,saveFormat:'png',jpegQuality:90};
-let options={...defaultOptions};
+let copyOnSelect=false;
+type FrameInfo={serial:number;width:number;height:number;copyOnSelect:boolean};
 
 function imagePoint(e:PointerEvent) {
  const view = frame.getBoundingClientRect();
@@ -164,15 +166,22 @@ function finish(e:PointerEvent) {
   const a=draft.points[0],b=draft.points.at(-1)!;if(draft.points.length>2||Math.hypot(a.x-b.x,a.y-b.y)>2)add(draft);
  }
  if(anchor&&active&&(active.w<5||active.h<5))active=null;
- const autoCopy=!!(e.type==='pointerup'&&anchor&&active&&(options.copyOnSelect||e.ctrlKey||e.metaKey));
+ const autoCopy=!!(e.type==='pointerup'&&anchor&&active&&(copyOnSelect||e.ctrlKey||e.metaKey));
  anchor=move=draft=resize=null;refresh();
  if(autoCopy)void output('copy');
 }
 hit.addEventListener('pointerup',finish);hit.addEventListener('pointercancel',finish);
 function reset() {active=null;anchor=move=draft=resize=null;marks=[];redo=[];tool='cursor';refresh();}
 async function dismiss(){
- if(working)return;reset();
- if(native) {ready=false;frame.removeAttribute('src');context.clearRect(0,0,width,height);await invoke('dismiss');}
+ if(working)return;
+ if(native){
+  ready=false;
+  try {await invoke('dismiss');}
+  catch(e) {ready=true;say(String(e));return;}
+  frame.width=frame.height=overlay.width=overlay.height=1;
+  width=height=1;
+ }
+ reset();
 }
 async function makeImage(raw:boolean,jpeg=false,quality=90){
  const r=pixelBounds(active!,width,height), canvas=document.createElement('canvas');
@@ -189,7 +198,7 @@ async function output(action:string) {
  if(action==='ocr')say('Metin okunuyor…',true);
  let done=false;
  try{
-   const current=action==='save'&&native?await invoke<CaptureOptions>('capture_options'):options;
+   const current=action==='save'&&native?await invoke<CaptureOptions>('capture_options'):defaultOptions;
    const jpeg=action==='save'&&current.saveFormat==='jpeg';
    const blob=await makeImage(action==='ocr',jpeg,current.jpegQuality);
    if(native){
@@ -227,19 +236,27 @@ window.addEventListener('keydown',e=>{
  if(id&&active){e.preventDefault();action(id);}
 });
 window.addEventListener('resize',refresh);
-async function loadImage(url:string) {
- frame.src=url; await frame.decode();width=frame.naturalWidth;height=frame.naturalHeight;
- overlay.width=width;overlay.height=height;ready=true;reset();
+function sizeFrame(w:number,h:number) {
+ width=w;height=h;
+ frame.width=overlay.width=w;
+ frame.height=overlay.height=h;
 }
+function frameReady(){ready=true;reset();}
 if(native){
- void listen<number>('capture-frame',async ({payload:serial})=>{
+ void listen<FrameInfo>('capture-frame',async ({payload:info})=>{
   try{
-    const [bytes,prefs]=await Promise.all([invoke<ArrayBuffer>('get_frame',{serial}),invoke<CaptureOptions>('capture_options').catch(()=>defaultOptions)]);
-    options=prefs;
-    const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
-    try{await loadImage(url);await invoke('show_capture',{serial});}
-    finally{URL.revokeObjectURL(url);}
-  }catch(e){say(String(e));}
+    const bytes=await invoke<ArrayBuffer>('get_frame',{serial:info.serial});
+    if(!validRgbaFrame(info.width,info.height,bytes.byteLength))throw new Error('Ekran görüntüsü geçersiz.');
+    sizeFrame(info.width,info.height);
+    raster.putImageData(new ImageData(new Uint8ClampedArray(bytes),width,height),0,0);
+    copyOnSelect=info.copyOnSelect;
+    frameReady();
+    await invoke('show_capture',{serial:info.serial});
+  }catch(e){
+    ready=false;
+    console.error(e);
+    await invoke('abort_capture',{serial:info.serial}).catch(console.error);
+  }
  }).then(()=>invoke('ready'));
 }else{
  const demo=document.createElement('canvas');demo.width=1600;demo.height=1000;
@@ -249,5 +266,5 @@ if(native){
  c.fillStyle='#26223a';c.font='600 68px system-ui';c.fillText('Sadece gerekeni yakala.',255,370);
  c.font='30px system-ui';c.fillText('Bir alan seç, işaretle ve paylaşmaya hazır ol.',260,455);
  c.fillStyle='#d9d3ed';c.fillRect(260,545,540,190);c.fillStyle='#ddd9d0';c.fillRect(825,545,410,190);
- void loadImage(demo.toDataURL('image/png'));
+ sizeFrame(demo.width,demo.height);raster.drawImage(demo,0,0);frameReady();
 }

@@ -1,23 +1,16 @@
 name: macOS preview
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'vcpkg.json'
-      - 'scripts/stage-macos-ocr.sh'
-      - 'scripts/vcpkg-triplets/**'
-      - '.github/workflows/macos-preview.yml'
 permissions:
   contents: read
 concurrency:
   group: macos-preview-${{ github.ref }}
   cancel-in-progress: true
-# Trusted main pushes warm the shared OCR cache only. Packaging is opt-in.
+# Manual test packages only. Production packages come from Release candidate.
 jobs:
   preview:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:

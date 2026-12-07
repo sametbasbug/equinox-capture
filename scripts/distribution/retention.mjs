@@ -1,13 +1,16 @@
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { assetKey, manifestKey, TARGETS, MAX_MANIFEST, MAX_PACKAGE, LIVE, readManifest } from './protocol.mjs';
+import { assetKey, manifestKey, armManifestKey, isManifestKey, TARGETS, ARM_TARGET, MAX_MANIFEST, MAX_PACKAGE, LIVE, ARM_LIVE, readManifest } from './protocol.mjs';
 import { createStore } from './store.mjs';
 
 export const GRACE = 24 * 60 * 60 * 1000;
 export const BUDGET = 1024 * 1024 * 1024;
-const keysFor = sha => [manifestKey(sha), ...TARGETS.map(target => assetKey(sha, target))];
+const legacyKeys = sha => [manifestKey(sha), ...TARGETS.map(target => assetKey(sha, target))];
+const armKeys = sha => [armManifestKey(sha), assetKey(sha, ARM_TARGET)];
+const keysFor = sha => [...legacyKeys(sha), ...armKeys(sha)];
+const contains = (group, keys) => !!group && keys.every(key => group.objects.has(key));
 
-export function retentionPlan(objects, { live, now = Date.now() }) {
+export function retentionPlan(objects, { live, arm = null, now = Date.now() }) {
   if (!Array.isArray(objects) || objects.length > 5000 || !Number.isFinite(now)) throw Error('Unbounded inventory.');
   const groups = new Map(), seen = new Set();
   for (const item of objects) {
@@ -15,7 +18,7 @@ export function retentionPlan(objects, { live, now = Date.now() }) {
     const time = Date.parse(item.LastModified);
     if (!sha || !keysFor(sha).includes(item.Key) || seen.has(item.Key) || !Number.isFinite(time) ||
         time > now + 300_000 || !Number.isSafeInteger(item.Size) || item.Size < 1 ||
-        item.Size > (item.Key === manifestKey(sha) ? MAX_MANIFEST : MAX_PACKAGE))
+        item.Size > (isManifestKey(item.Key) ? MAX_MANIFEST : MAX_PACKAGE))
       throw Error('Unknown or invalid R2 object; refusing to prune.');
     seen.add(item.Key);
     const group = groups.get(sha) ?? { sha, objects: new Map(), time: 0 };
@@ -23,13 +26,21 @@ export function retentionPlan(objects, { live, now = Date.now() }) {
     group.time = Math.max(time, group.time);
     groups.set(sha, group);
   }
-  const active = live && groups.get(live.sha);
-  if (live && (!active || active.objects.size !== keysFor(live.sha).length ||
-      !TARGETS.every(t => active.objects.get(assetKey(live.sha, t)) === live.assets[t].bytes)))
-    throw Error('Current signed Capture release is incomplete; refusing to prune.');
+  for (const [current, targets, keys] of [[live, TARGETS, legacyKeys], [arm, [ARM_TARGET], armKeys]]) {
+    if (!current) continue;
+    const active = groups.get(current.sha);
+    if (!contains(active, keys(current.sha)) ||
+        !targets.every(t => active.objects.get(assetKey(current.sha, t)) === current.assets[t].bytes))
+      throw Error('Current signed Capture release is incomplete; refusing to prune.');
+  }
   const order = [...groups.values()].sort((a, b) => b.time - a.time || a.sha.localeCompare(b.sha));
-  const backups = order.filter(g => g.sha !== live?.sha && g.objects.size === keysFor(g.sha).length).slice(0, 2);
-  const protectedShas = new Set([live?.sha, ...backups.map(g => g.sha)]);
+  const activeShas = new Set([live?.sha, arm?.sha]);
+  const inactive = order.filter(g => !activeShas.has(g.sha));
+  const backups = [
+    ...inactive.filter(g => contains(g, legacyKeys(g.sha))).slice(0, 2),
+    ...inactive.filter(g => contains(g, armKeys(g.sha))).slice(0, 2),
+  ];
+  const protectedShas = new Set([...activeShas, ...backups.map(g => g.sha)]);
   const remove = order.filter(g => !protectedShas.has(g.sha) && now - g.time >= GRACE)
     .flatMap(g => [...g.objects.keys()]);
   const bytes = objects.reduce((n, x) => n + x.Size, 0);
@@ -37,14 +48,16 @@ export function retentionPlan(objects, { live, now = Date.now() }) {
 }
 
 export async function prune(store, publicKey, { apply = false, now = Date.now() } = {}) {
-  const current = await store.get(LIVE, MAX_MANIFEST, true);
+  const [current, armCurrent] = await Promise.all([LIVE, ARM_LIVE].map(key => store.get(key, MAX_MANIFEST, true)));
   // Before first publication there can be abandoned uploads but no live objects. A genuine 404
   // is different from inaccessible or invalid metadata, which always fails closed.
   const live = current ? readManifest(current.body, publicKey) : null;
-  const plan = retentionPlan(await store.listSnapshots(), { live, now });
+  const arm = armCurrent ? readManifest(armCurrent.body, publicKey, 'arm64') : null;
+  const plan = retentionPlan(await store.listSnapshots(), { live, arm, now });
   if (!apply || plan.remove.length === 0) return plan;
-  const after = await store.get(LIVE, MAX_MANIFEST, true);
-  if (current?.etag !== after?.etag || current?.hash !== after?.hash)
+  const [after, armAfter] = await Promise.all([LIVE, ARM_LIVE].map(key => store.get(key, MAX_MANIFEST, true)));
+  if (current?.etag !== after?.etag || current?.hash !== after?.hash ||
+      armCurrent?.etag !== armAfter?.etag || armCurrent?.hash !== armAfter?.hash)
     throw Error('Release changed since inventory; retry on the next run.');
   for (const key of plan.remove) await store.delete(key);
   return plan;

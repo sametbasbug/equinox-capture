@@ -1,16 +1,17 @@
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { assetKey, manifestKey, armManifestKey, isManifestKey, TARGETS, ARM_TARGET, MAX_MANIFEST, MAX_PACKAGE, LIVE, ARM_LIVE, readManifest } from './protocol.mjs';
+import { assetKey, manifestKey, armManifestKey, isManifestKey, TARGETS, ARM_TARGET, MAX_MANIFEST, MAX_PACKAGE, LIVE, ARM_LIVE, ZIP_LIVE, RELEASE_TARGETS, zipManifestKey, zipAssetKey, readManifest } from './protocol.mjs';
 import { createStore } from './store.mjs';
 
 export const GRACE = 24 * 60 * 60 * 1000;
 export const BUDGET = 1024 * 1024 * 1024;
 const legacyKeys = sha => [manifestKey(sha), ...TARGETS.map(target => assetKey(sha, target))];
 const armKeys = sha => [armManifestKey(sha), assetKey(sha, ARM_TARGET)];
-const keysFor = sha => [...legacyKeys(sha), ...armKeys(sha)];
+const zipKeys = sha => [zipManifestKey(sha), ...RELEASE_TARGETS.map(target => zipAssetKey(sha, target))];
+const keysFor = sha => [...legacyKeys(sha), ...armKeys(sha), ...zipKeys(sha)];
 const contains = (group, keys) => !!group && keys.every(key => group.objects.has(key));
 
-export function retentionPlan(objects, { live, arm = null, now = Date.now() }) {
+export function retentionPlan(objects, { live, arm = null, zip = null, now = Date.now() }) {
   if (!Array.isArray(objects) || objects.length > 5000 || !Number.isFinite(now)) throw Error('Unbounded inventory.');
   const groups = new Map(), seen = new Set();
   for (const item of objects) {
@@ -26,19 +27,20 @@ export function retentionPlan(objects, { live, arm = null, now = Date.now() }) {
     group.time = Math.max(time, group.time);
     groups.set(sha, group);
   }
-  for (const [current, targets, keys] of [[live, TARGETS, legacyKeys], [arm, [ARM_TARGET], armKeys]]) {
+  for (const [current, targets, keys, key] of [[live, TARGETS, legacyKeys, assetKey], [arm, [ARM_TARGET], armKeys, assetKey], [zip, RELEASE_TARGETS, zipKeys, zipAssetKey]]) {
     if (!current) continue;
     const active = groups.get(current.sha);
     if (!contains(active, keys(current.sha)) ||
-        !targets.every(t => active.objects.get(assetKey(current.sha, t)) === current.assets[t].bytes))
+        !targets.every(t => active.objects.get(key(current.sha, t)) === current.assets[t].bytes))
       throw Error('Current signed Capture release is incomplete; refusing to prune.');
   }
   const order = [...groups.values()].sort((a, b) => b.time - a.time || a.sha.localeCompare(b.sha));
-  const activeShas = new Set([live?.sha, arm?.sha]);
+  const activeShas = new Set([live?.sha, arm?.sha, zip?.sha]);
   const inactive = order.filter(g => !activeShas.has(g.sha));
   const backups = [
     ...inactive.filter(g => contains(g, legacyKeys(g.sha))).slice(0, 2),
     ...inactive.filter(g => contains(g, armKeys(g.sha))).slice(0, 2),
+    ...inactive.filter(g => contains(g, zipKeys(g.sha))).slice(0, 2),
   ];
   const protectedShas = new Set([...activeShas, ...backups.map(g => g.sha)]);
   const remove = order.filter(g => !protectedShas.has(g.sha) && now - g.time >= GRACE)
@@ -48,16 +50,18 @@ export function retentionPlan(objects, { live, arm = null, now = Date.now() }) {
 }
 
 export async function prune(store, publicKey, { apply = false, now = Date.now() } = {}) {
-  const [current, armCurrent] = await Promise.all([LIVE, ARM_LIVE].map(key => store.get(key, MAX_MANIFEST, true)));
+  const [current, armCurrent, zipCurrent] = await Promise.all([LIVE, ARM_LIVE, ZIP_LIVE].map(key => store.get(key, MAX_MANIFEST, true)));
   // Before first publication there can be abandoned uploads but no live objects. A genuine 404
   // is different from inaccessible or invalid metadata, which always fails closed.
   const live = current ? readManifest(current.body, publicKey) : null;
   const arm = armCurrent ? readManifest(armCurrent.body, publicKey, 'arm64') : null;
-  const plan = retentionPlan(await store.listSnapshots(), { live, arm, now });
+  const zip = zipCurrent ? readManifest(zipCurrent.body, publicKey, 'zip') : null;
+  const plan = retentionPlan(await store.listSnapshots(), { live, arm, zip, now });
   if (!apply || plan.remove.length === 0) return plan;
-  const [after, armAfter] = await Promise.all([LIVE, ARM_LIVE].map(key => store.get(key, MAX_MANIFEST, true)));
+  const [after, armAfter, zipAfter] = await Promise.all([LIVE, ARM_LIVE, ZIP_LIVE].map(key => store.get(key, MAX_MANIFEST, true)));
   if (current?.etag !== after?.etag || current?.hash !== after?.hash ||
-      armCurrent?.etag !== armAfter?.etag || armCurrent?.hash !== armAfter?.hash)
+      armCurrent?.etag !== armAfter?.etag || armCurrent?.hash !== armAfter?.hash ||
+      zipCurrent?.etag !== zipAfter?.etag || zipCurrent?.hash !== zipAfter?.hash)
     throw Error('Release changed since inventory; retry on the next run.');
   for (const key of plan.remove) await store.delete(key);
   return plan;

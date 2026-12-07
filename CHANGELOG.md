@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- Install and update from verified full ZIP archives, without launching a Windows setup executable.
+- Use the current installation command once to switch from the old distribution channel.
+
 ## 0.2.1
 
 - Added a native Windows ARM64 package, including offline OCR and in-app updates.

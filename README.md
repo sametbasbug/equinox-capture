@@ -32,9 +32,11 @@ If macOS asks for screen recording permission on the first capture, allow Captur
 irm https://capture.sametbasbug.dev/install/install-equinox-capture.ps1 | iex
 ```
 
+PowerShell installs the verified ZIP directly into your user profile; it does not run a setup executable. If you have the older setup-based Windows installation, quit it and remove that older entry from **Settings → Apps** before switching. Leave app data untouched to keep your preferences and OCR languages. To remove a direct installation, use **Settings → Apps → Installed apps → Equinox Capture** after quitting the app.
+
 The installer downloads the package for your platform and verifies its signed manifest and SHA-256 hash. You can [inspect the installer source](scripts/distribution/) before running it.
 
-**Updates:** On 0.2.0 or later, use **Settings → Update**. Updates download the full package, so you can skip intermediate versions. On older versions, quit Capture and rerun the installation command. Your settings and OCR language packs are preserved.
+**Updates:** On 0.2.2 or later, use **Settings → Update**. Updates download the full package, so you can skip intermediate versions. On older versions, quit Capture and rerun the installation command. Your settings and OCR language packs are preserved.
 
 [GitHub Releases](https://github.com/sametbasbug/equinox-capture/releases) contains source archives only. To install the app, use the command above.
 

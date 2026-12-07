@@ -394,13 +394,14 @@ jobs:
           if ('${{ steps.release-deps.outputs.cache-hit }}' -ne 'true' -or '${{ steps.ocr-ready.outputs.ready }}' -ne 'true') {
             throw 'Run Release candidate with prepare_cache=true on main before packaging.'
           }
-      - name: Stage licenses and build the optimized installer and executable
+      - name: Build the optimized app and stage notices
         if: matrix.phase == 'package'
         run: |
           npm ci --prefer-offline --no-audit --no-fund
           node scripts/stage-release-notices.mjs $env:RUST_TARGET
-          npm run tauri -- build --target $env:RUST_TARGET --bundles nsis -- --locked
-      - name: Verify native installed app, offline OCR, and uninstall
+          npm run tauri -- build --target $env:RUST_TARGET --no-bundle -- --locked
+          if ($LASTEXITCODE -ne 0) { throw "Capture build failed." }
+      - name: Package ZIP and verify native app, OCR, and direct installation
         if: matrix.phase == 'package'
         shell: pwsh
         run: |
@@ -409,8 +410,11 @@ jobs:
           $target = Join-Path $PWD "src-tauri/target/$env:RUST_TARGET/release"
           $install = Join-Path $env:RUNNER_TEMP 'Capture installed Türkçe 字'
           $assets = New-Item -ItemType Directory distribution
-          $setup = @(Get-ChildItem -LiteralPath "$target/bundle/nsis" -Filter '*-setup.exe')
-          if ($setup.Count -ne 1) { throw 'Expected one installer.' }
+          [IO.Directory]::CreateDirectory($install) | Out-Null
+          Copy-Item -LiteralPath "$target/equinox-capture.exe", 'LICENSE', 'THIRD_PARTY_NOTICES.md' -Destination $install
+          Copy-Item -LiteralPath 'src-tauri/third-party' -Destination $install -Recurse
+          $ocrDir = New-Item -ItemType Directory -Path "$install/ocr"
+          Copy-Item -LiteralPath 'src-tauri/ocr/LICENSE', 'src-tauri/ocr/engine', 'src-tauri/ocr/tessdata' -Destination $ocrDir -Recurse
           function Assert-Launch([string]$path) {
             $proc = Start-Process -FilePath $path -WorkingDirectory $env:SystemRoot -PassThru
             try {
@@ -455,23 +459,32 @@ jobs:
               throw 'Installed OCR engine or bundled languages are unavailable.'
             }
           }
-          try {
-            $setupRun = Start-Process -FilePath $setup[0].FullName -ArgumentList "/S /D=$install" -PassThru -Wait
-            if ($setupRun.ExitCode -ne 0) { throw "Installation failed: $($setupRun.ExitCode)" }
-            Assert-Resources $install
-            Assert-Launch "$install/equinox-capture.exe"
-          } finally {
-            if (Test-Path -LiteralPath "$install/uninstall.exe") {
-              $remove = Start-Process -FilePath "$install/uninstall.exe" -WorkingDirectory $env:RUNNER_TEMP -ArgumentList '/S' -PassThru -Wait
-              if ($remove.ExitCode -ne 0 -or (Test-Path -LiteralPath "$install/equinox-capture.exe")) { throw 'Uninstall did not remove the application.' }
-            } else { throw 'The installer did not create an uninstaller.' }
+          Assert-Resources $install
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = Join-Path $assets.FullName "equinox-capture-$version-windows-$($env:CAPTURE_ARCH).zip"
+          [IO.Compression.ZipFile]::CreateFromDirectory($install, $archive, [IO.Compression.CompressionLevel]::Fastest, $false)
+          . ./scripts/distribution/windows-install-core.ps1
+          Install-CaptureArchive -Archive $archive -Version $version -NoLaunch
+          # A second install verifies replacement without an old-version updater.
+          Install-CaptureArchive -Archive $archive -Version $version -NoLaunch
+          $direct = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs/Equinox Capture'
+          Assert-Resources $direct
+          Assert-Launch "$direct/equinox-capture.exe"
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EquinoxCaptureManaged'
+          $registered = (Get-ItemProperty -LiteralPath $key).UninstallString
+          $start = [Diagnostics.ProcessStartInfo]::new()
+          $start.FileName = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+          $start.Arguments = $registered.Substring($registered.IndexOf('" -NoProfile') + 2)
+          $start.UseShellExecute = $false
+          $uninstall = [Diagnostics.Process]::Start($start)
+          if (!$uninstall.WaitForExit(20000) -or $uninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath $direct)) {
+            throw 'Direct uninstall failed.'
           }
-          Copy-Item -LiteralPath $setup[0].FullName -Destination "$assets/equinox-capture-$version-windows-$($env:CAPTURE_ARCH)-setup.exe"
       - if: matrix.phase == 'package'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-windows-${{ matrix.arch }}
-          path: distribution/*-setup.exe
+          path: distribution/*.zip
           compression-level: 0
           if-no-files-found: error
           retention-days: 2

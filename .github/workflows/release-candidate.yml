@@ -1,0 +1,218 @@
+name: Release candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+# Build and validate only. Create the GitHub Release from these exact-SHA
+# assets after all platform jobs pass; this workflow cannot publish a release.
+jobs:
+  macos:
+    name: macOS ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+            triplet: arm64-osx
+            rust_target: aarch64-apple-darwin
+          - os: macos-15-intel
+            arch: x64
+            triplet: x64-osx
+            rust_target: x86_64-apple-darwin
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '14.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          cache: npm
+      - name: Prepare Rust and JavaScript
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          npm ci
+          npm test
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: microsoft/vcpkg
+          ref: 0e54c56a29db185d784a3afeb864b8ca822c1866
+          path: .vcpkg
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-cache/vcpkg
+          key: vcpkg-macos-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json', 'scripts/stage-macos-ocr.sh', 'scripts/vcpkg-triplets/**') }}-v1
+      - name: Stage and verify offline OCR and license notices
+        run: |
+          ./.vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          ./scripts/stage-macos-ocr.sh "$PWD/.vcpkg/vcpkg" "$RUNNER_TEMP/capture-vcpkg-installed" '${{ matrix.triplet }}'
+          node scripts/stage-release-notices.mjs '${{ matrix.rust_target }}'
+      - name: Build the optimized application
+        run: npm run tauri -- build --bundles app -- --locked
+      - name: Validate and archive the production app
+        shell: bash
+        env:
+          CAPTURE_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./src-tauri/tauri.conf.json").version')
+          app='src-tauri/target/release/bundle/macos/Equinox Capture.app'
+          scoped="$RUNNER_TEMP/Equinox Capture Türkçe/Equinox Capture.app"
+          mkdir -p "$(dirname "$scoped")" distribution
+          ditto "$app" "$scoped"
+          binary="$scoped/Contents/MacOS/equinox-capture"
+          res="$scoped/Contents/Resources"
+          expected=$(uname -m)
+          test "$(lipo -archs "$binary")" = "$expected"
+          test "$(lipo -archs "$res/ocr/engine/tesseract")" = "$expected"
+          test -s "$res/ocr/tessdata/eng.traineddata"
+          test -s "$res/ocr/tessdata/tur.traineddata"
+          test -s "$res/ocr/engine/licenses/tesseract.txt"
+          test -s "$res/LICENSE"
+          test -s "$res/THIRD_PARTY_NOTICES.md"
+          test -s "$res/third-party/INDEX.md"
+          codesign --force --sign - "$scoped"
+          codesign --verify --deep --strict "$scoped"
+          "$binary" > "$RUNNER_TEMP/capture-launch.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          sleep 4
+          if ! kill -0 "$pid" 2>/dev/null; then cat "$RUNNER_TEMP/capture-launch.log"; exit 1; fi
+          kill "$pid"
+          wait "$pid" || true
+          trap - EXIT
+          archive="distribution/equinox-capture-${version}-macos-${CAPTURE_ARCH}.zip"
+          ditto -c -k --keepParent "$scoped" "$archive"
+          unzip -tq "$archive"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-macos-${{ matrix.arch }}
+          path: distribution/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          cache: npm
+      - name: Prepare Rust and JavaScript
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          npm ci
+          npm test
+      - name: Restore verified OCR engine
+        id: staged-ocr
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src-tauri/ocr/engine
+          key: capture-staged-ocr-win-x64-${{ hashFiles('vcpkg.json', 'scripts/stage-windows-ocr.ps1') }}-v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.staged-ocr.outputs.cache-hit != 'true'
+        with:
+          repository: microsoft/vcpkg
+          ref: 0e54c56a29db185d784a3afeb864b8ca822c1866
+          path: .vcpkg
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.staged-ocr.outputs.cache-hit != 'true'
+        with:
+          path: .ci-cache/vcpkg
+          key: vcpkg-windows-x64-static-${{ hashFiles('vcpkg.json') }}-v1
+      - name: Stage and verify offline OCR if needed
+        if: steps.staged-ocr.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          & ./.vcpkg/bootstrap-vcpkg.bat -disableMetrics
+          if ($LASTEXITCODE -ne 0) { throw 'vcpkg bootstrap failed' }
+          ./scripts/stage-windows-ocr.ps1 -VcpkgExecutable './.vcpkg/vcpkg.exe' -InstallDirectory (Join-Path $env:RUNNER_TEMP 'capture-vcpkg-installed')
+      - name: Stage licenses and build the optimized installer and executable
+        run: |
+          node scripts/stage-release-notices.mjs 'x86_64-pc-windows-msvc'
+          npm run tauri -- build --bundles nsis -- --locked
+      - name: Validate the portable and installed app, then package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          $target = Join-Path $PWD 'src-tauri/target/release'
+          $portable = Join-Path $env:RUNNER_TEMP 'Capture portable Türkçe 字'
+          $install = Join-Path $env:RUNNER_TEMP 'Capture installed Türkçe 字'
+          $assets = New-Item -ItemType Directory distribution
+          New-Item -ItemType Directory -Path $portable,"$portable/ocr" | Out-Null
+          $setup = @(Get-ChildItem -LiteralPath "$target/bundle/nsis" -Filter '*-setup.exe')
+          if ($setup.Count -ne 1) { throw 'Expected one installer.' }
+          Copy-Item -LiteralPath "$target/equinox-capture.exe", 'LICENSE', 'THIRD_PARTY_NOTICES.md' -Destination $portable
+          Copy-Item -LiteralPath 'src-tauri/third-party' -Destination $portable -Recurse
+          Copy-Item -LiteralPath 'src-tauri/ocr/LICENSE','src-tauri/ocr/tessdata','src-tauri/ocr/engine' -Destination "$portable/ocr" -Recurse
+          $fixture = (Resolve-Path 'src-tauri/fixtures/ocr-demo.png').Path
+          function Assert-Launch([string]$path) {
+            $proc = Start-Process -FilePath $path -WorkingDirectory $env:SystemRoot -PassThru
+            try {
+              if ($proc.WaitForExit(4000)) { throw "The production app exited with code $($proc.ExitCode)." }
+            } finally {
+              if (!$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
+            }
+          }
+          function Assert-Resources([string]$dir) {
+            foreach ($asset in @('LICENSE','THIRD_PARTY_NOTICES.md','third-party/INDEX.md','ocr/engine/licenses/tesseract.txt','ocr/tessdata/eng.traineddata','ocr/tessdata/tur.traineddata')) {
+              if (!(Test-Path -LiteralPath (Join-Path $dir $asset) -PathType Leaf)) { throw "Missing packaged file: $asset" }
+            }
+            Push-Location (Join-Path $dir 'ocr/tessdata')
+            try {
+              $start = [Diagnostics.ProcessStartInfo]::new()
+              $start.FileName = Join-Path $dir 'ocr/engine/tesseract.exe'
+              $start.UseShellExecute = $false
+              $start.RedirectStandardInput = $true
+              $start.RedirectStandardOutput = $true
+              $start.StandardOutputEncoding = [Text.Encoding]::UTF8
+              $start.WorkingDirectory = (Get-Location).Path
+              foreach ($arg in @('stdin','stdout','--tessdata-dir','.','-l','tur+eng','--psm','11')) { $start.ArgumentList.Add($arg) }
+              $ocr = [Diagnostics.Process]::Start($start)
+              $bytes = [IO.File]::ReadAllBytes($fixture)
+              $ocr.StandardInput.BaseStream.Write($bytes,0,$bytes.Length)
+              $ocr.StandardInput.Close()
+              $text = $ocr.StandardOutput.ReadToEnd()
+              $ocr.WaitForExit()
+              if ($ocr.ExitCode -ne 0 -or !$text.Contains('English: Capture the moment.') -or !$text.Contains('Sağlıklı')) {
+                throw 'The shipped OCR engine failed bilingual recognition.'
+              }
+            } finally { Pop-Location }
+          }
+          Assert-Resources $portable
+          Assert-Launch "$portable/equinox-capture.exe"
+          try {
+            $setupRun = Start-Process -FilePath $setup[0].FullName -ArgumentList "/S /D=$install" -PassThru -Wait
+            if ($setupRun.ExitCode -ne 0) { throw "Installation failed: $($setupRun.ExitCode)" }
+            Assert-Resources $install
+            Assert-Launch "$install/equinox-capture.exe"
+          } finally {
+            if (Test-Path -LiteralPath "$install/uninstall.exe") {
+              $remove = Start-Process -FilePath "$install/uninstall.exe" -WorkingDirectory $env:RUNNER_TEMP -ArgumentList '/S' -PassThru -Wait
+              if ($remove.ExitCode -ne 0 -or (Test-Path -LiteralPath "$install/equinox-capture.exe")) { throw 'Uninstall did not remove the application.' }
+            } else { throw 'The installer did not create an uninstaller.' }
+          }
+          Compress-Archive -Path "$portable/*" -DestinationPath "$assets/equinox-capture-$version-windows-x64-portable.zip"
+          Copy-Item -LiteralPath $setup[0].FullName -Destination "$assets/equinox-capture-$version-windows-x64-setup.exe"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows-x64
+          path: distribution/*
+          if-no-files-found: error
+          retention-days: 14

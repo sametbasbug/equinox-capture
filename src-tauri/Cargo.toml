@@ -2,6 +2,7 @@
 name = "equinox-capture"
 version = "0.1.0"
 edition = "2021"
+license = "AGPL-3.0-only"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
@@ -34,7 +35,7 @@ objc2-foundation = "0.3"
 objc2-screen-capture-kit = { version = "0.3", default-features = false, features = ["SCScreenshotManager", "SCShareableContent", "SCStream", "block2", "objc2-core-graphics"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",

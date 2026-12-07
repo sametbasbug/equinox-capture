@@ -49,15 +49,21 @@
     ],
     "icon": [
       "icons/icon.png",
+      "icons/icon.icns",
       "icons/icon.ico"
     ],
     "resources": {
       "ocr/tessdata/": "ocr/tessdata/",
       "ocr/LICENSE": "ocr/LICENSE",
-      "ocr/engine/": "ocr/engine/"
+      "ocr/engine/": "ocr/engine/",
+      "../LICENSE": "LICENSE",
+      "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+      "third-party/": "third-party/"
     },
     "macOS": {
       "minimumSystemVersion": "14.0"
-    }
+    },
+    "license": "AGPL-3.0-only",
+    "licenseFile": "../LICENSE"
   }
 }

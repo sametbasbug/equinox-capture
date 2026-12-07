@@ -1,11 +1,13 @@
 name: Bug report / Hata bildirimi
 description: Report a reproducible problem / Tekrarlanabilir bir sorun bildir
+labels:
+  - bug
 body:
   - type: input
     id: build
     attributes:
       label: Build / Derleme
-      description: Link to the preview run, version, or commit SHA.
+      description: Include the release version, preview link, or commit SHA.
     validations:
       required: true
   - type: input

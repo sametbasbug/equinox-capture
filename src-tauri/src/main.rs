@@ -858,7 +858,7 @@ fn main() {
                 }
             });
             let _tray = tray
-                .icon(Image::from_bytes(include_bytes!("../icons/icon.png"))?)
+                .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
                 .tooltip("Equinox Capture")
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "capture-area" => begin(app.clone()),

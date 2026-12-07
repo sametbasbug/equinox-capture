@@ -1,0 +1,19 @@
+name: Feature request / Özellik önerisi
+description: Suggest a focused improvement / Bir iyileştirme öner
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? / Ne yapmak istiyorsun?
+      description: Describe the task and what makes it difficult today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help? / Ne işine yarardı?
+      description: Describe the behavior you would like, including platform differences if relevant.
+    validations:
+      required: true

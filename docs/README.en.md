@@ -1,26 +1,61 @@
-<img src="banner.webp" alt="Equinox Capture" width="100%">
+<div align="center">
+  <img src="banner.webp" alt="Equinox Capture" width="100%" />
 
-<h1 align="center">Equinox Capture</h1>
-<p align="center">A lightweight, local screenshot tool for Windows and macOS.</p>
-<p align="center">
-  <a href="../README.md">Türkçe</a> ·
-  <a href="../CONTRIBUTING.md">Contribute</a> ·
-  <a href="../LICENSE">AGPL-3.0</a>
-</p>
+  <p>Fast screenshots, annotations, and offline OCR for Windows and macOS.</p>
 
-Select a region, mark it up, copy it, or save it as PNG or JPEG. **Copy text** reads the selected image offline. Screenshots and recognized text stay on your device. No account or telemetry.
+  [![GitHub Release](https://img.shields.io/github/v/release/sametbasbug/equinox-capture?label=Release&color=7358e8)](https://github.com/sametbasbug/equinox-capture/releases/latest) [![CI](https://github.com/sametbasbug/equinox-capture/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sametbasbug/equinox-capture/actions/workflows/ci.yml) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-3f9e88)](../LICENSE) ![Platforms](https://img.shields.io/badge/macOS%20%2B%20Windows-ARM64%20%2F%20x64-38465d)
 
-![Region selection and annotation toolbar on a sample desktop](capture-preview.png)
+  **[Install](#install-equinox-capture)** · **[Features](#what-you-can-do)** · **[Quick start](#quick-start)** · **[Documentation](#documentation)** · **[Türkçe](../README.md)**
+</div>
 
-## Install
+---
 
-[Installation guide](install.md) for Windows x64/ARM64 and macOS (Apple Silicon and Intel). Use the same command to update an existing installation.
+## Install Equinox Capture
+
+One command per platform. No Node.js or compiler tools required.
+
+### macOS: Apple Silicon and Intel
+
+**macOS 14 or later.** Run in Terminal:
+
+```bash
+curl -fsS https://capture.sametbasbug.dev/install/install-equinox-capture.sh | /bin/bash
+```
+
+If macOS asks for screen recording permission on the first capture, allow Capture in System Settings.
+
+### Windows: x64 and ARM64
+
+**Windows 10/11 x64 or Windows 11 ARM64.** Run in PowerShell:
+
+```powershell
+irm https://capture.sametbasbug.dev/install/install-equinox-capture.ps1 | iex
+```
+
+The installer downloads the package for your platform and verifies its signed manifest and SHA-256 hash. You can [inspect the installer source](../scripts/distribution/) before running it.
+
+**Updates:** On 0.2.0 or later, use **Settings → Update**. Updates download the full package, so you can skip intermediate versions. On older versions, quit Capture and rerun the installation command. Your settings and OCR language packs are preserved.
+
+[GitHub Releases](https://github.com/sametbasbug/equinox-capture/releases) contains source archives only. To install the app, use the command above.
+
+## What you can do
+
+| Feature | What it does |
+| --- | --- |
+| **Select and annotate a region** | Move or resize the selection. Use pen, arrow, line, rectangle, ellipse, text, and pixelation tools. |
+| **Copy or save** | Copy the image to your clipboard or save it as PNG/JPEG. Assign a separate shortcut to save the display under the pointer without opening the selector. |
+| **Copy text offline** | Turkish and English are included. Download Japanese, Korean, Simplified Chinese, or Traditional Chinese individually under **Settings → Text recognition → Language packs**. |
+| **Set your own shortcuts** | Ctrl and Shift are optional. Windows supports `Numpad 5` in both Num Lock states. Set your save folder, image format, and interface language. |
+
+Screenshots and recognized text stay on your device. No account or telemetry. OCR can enlarge small text without altering the saved image and join paragraphs split across lines by the layout.
+
+![Equinox Capture region selection and annotation toolbar](capture-preview.png)
 
 ## Quick start
 
 | Action | Shortcut or control |
-|---|---|
-| Capture a region | Windows: `Ctrl+Shift+2` · macOS: `⌘⇧2` · or the tray/menu bar |
+| --- | --- |
+| Capture a region | Windows: `Ctrl+Shift+2` · macOS: `⌘⇧2` |
 | Copy the image | **Copy** or `Enter` |
 | Copy immediately after selecting | Drag while holding `Ctrl` on Windows or `⌘` on macOS |
 | Save the image | **Save** or `Ctrl/Cmd+S` |
@@ -28,23 +63,20 @@ Select a region, mark it up, copy it, or save it as PNG or JPEG. **Copy text** r
 | Copy text | **Copy text** |
 | Cancel | `Esc` |
 
-Drag inside the selection to move it or drag the handles to resize it. The toolbar offers pen, arrow, line, rectangle, ellipse, text, pixelation, and undo. On Windows, left-click the tray icon to start a capture, or right-click it for the menu.
+Open Settings from the system tray on Windows or the menu bar on macOS. On Windows, left-click the tray icon to start a capture or right-click it to open the menu.
 
-Open **Settings** from the tray or menu bar to configure shortcuts, save folder, PNG/JPEG format, direct save, cursor visibility, or interface language. On Windows, the `Numpad 5` shortcut works in either Num Lock state. A separate **Save full screen** shortcut can save the display under the pointer without opening the selector.
+## Documentation
 
-### Offline OCR
+| Guide | What you’ll find |
+| --- | --- |
+| [Install and update](install.md) | System requirements and platform commands |
+| [Distribution](distribution.md) | Signed packages, release approval, and package retention |
+| [Changelog](../CHANGELOG.md) | What changed in each version |
+| [Contributing](../CONTRIBUTING.md) · [Open an issue](https://github.com/sametbasbug/equinox-capture/issues/new/choose) | Local development, bug reports, and suggestions |
+| [Security](../SECURITY.md) · [Third-party notices](../THIRD_PARTY_NOTICES.md) | Private vulnerability reporting and component licenses |
 
-Turkish and English come preinstalled. Download Japanese, Korean, Simplified Chinese, or Traditional Chinese separately from **Settings → Text recognition → Language packs**. Once downloaded, a language works offline. The interface language and OCR language can be set independently.
+## For developers
 
-Small selections are enlarged for OCR without changing the saved image. Clear visual line wraps within prose are joined; ambiguous line breaks stay in place.
+UI: TypeScript and Canvas. Desktop: Rust and Tauri 2. Capture: ScreenCaptureKit on macOS, XCap on Windows. See the [contribution guide](../CONTRIBUTING.md) for local build prerequisites.
 
-## Development and support
-
-The UI uses TypeScript and Canvas. Rust and Tauri 2 handle desktop integration. Capture uses ScreenCaptureKit on macOS and XCap on Windows.
-
-- [Contribution and local build guide](../CONTRIBUTING.md)
-- [Report a bug or suggest a feature](https://github.com/sametbasbug/equinox-capture/issues/new/choose)
-- [Report a vulnerability privately](../SECURITY.md)
-- [License and third-party notices](../THIRD_PARTY_NOTICES.md)
-
-Equinox Capture is distributed under the [GNU AGPL v3.0](../LICENSE). Third-party components retain their own licenses.
+Equinox Capture is licensed under [GNU AGPL v3.0](../LICENSE).

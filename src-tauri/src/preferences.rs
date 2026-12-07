@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::{io::Write, path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
+use tauri_plugin_global_shortcut::Shortcut;
 
 const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+2";
 
@@ -195,14 +195,14 @@ pub async fn save_preferences(
         if changed {
             crate::register_capture_shortcut(&app, new)
                 .map_err(|_| "Bu kısayol kullanılamıyor. Başka bir tuş seç.".to_string())?;
-            if was_registered && app.global_shortcut().unregister(old.as_str()).is_err() {
-                let _ = app.global_shortcut().unregister(new.as_str());
+            if was_registered && crate::unregister_capture_shortcut(&app, &old).is_err() {
+                let _ = crate::unregister_capture_shortcut(&app, new);
                 return Err("Önceki kısayol kaldırılamadı. Ayarlar değişmedi.".into());
             }
         }
         if let Err(error) = preferences.write(&app) {
             if changed {
-                let _ = app.global_shortcut().unregister(new.as_str());
+                let _ = crate::unregister_capture_shortcut(&app, new);
                 current.1 = was_registered && crate::register_capture_shortcut(&app, &old).is_ok();
             }
             return Err(error);
@@ -256,7 +256,9 @@ pub fn verify_windows_preview(app: &AppHandle) -> Result<(), String> {
         return Err("Preference round-trip or keypad identity mismatch.".into());
     }
     crate::register_capture_shortcut(app, &prefs.shortcut)?;
-    app.global_shortcut().unregister(prefs.shortcut.as_str()).map_err(|error| error.to_string())?;
+    let alias_result = crate::windows_keypad::verify_alias_is_reserved();
+    crate::unregister_capture_shortcut(app, &prefs.shortcut)?;
+    alias_result?;
 
     crate::save_unique(fixture.path(), "Capture", "png", b"first")?;
     crate::save_unique(fixture.path(), "Capture", "png", b"second")?;

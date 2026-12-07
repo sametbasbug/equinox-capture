@@ -23,7 +23,7 @@ Bir alan seç, gerekiyorsa işaretle, sonra panoya kopyala ya da PNG olarak kayd
 
 Bu bir geliştirme önizlemesi. Test paketleri imzasızdır; test edilen makineler dışında, özellikle farklı DPI’lı ekranlarda ve ARM64 Windows’ta, uyumluluk henüz doğrulanmadı.
 
-Menü çubuğundaki veya sistem tepsisindeki **Ayarlar…** menüsünden tek tuş veya tuş birleşimi kaydedebilir (ör. Numpad 5), seçim biter bitmez panoya kopyalamayı açabilir, kayıt klasörü ve PNG/JPEG biçimini seçebilir, kaydetme penceresini atlayabilir ve OCR dilini değiştirebilirsin.
+Menü çubuğundaki veya sistem tepsisindeki **Ayarlar…** menüsünden tek tuş veya tuş birleşimi kaydedebilir (ör. Numpad 5), seçim biter bitmez panoya kopyalamayı açabilir, kayıt klasörü ve PNG/JPEG biçimini seçebilir, kaydetme penceresini atlayabilir ve OCR dilini değiştirebilirsin. Windows’ta Numpad 5, Num Lock açıkken de kapalıyken de aynı kısayol olarak kaydedilir.
 
 ## Kullanım
 

@@ -1,50 +1,82 @@
-<img src="docs/banner.webp" alt="Equinox Capture" width="100%">
+<div align="center">
+  <img src="docs/banner.webp" alt="Equinox Capture" width="100%" />
 
-<h1 align="center">Equinox Capture</h1>
-<p align="center">Windows ve macOS için sade, yerel ekran yakalama aracı.</p>
-<p align="center">
-  <a href="docs/README.en.md">English</a> ·
-  <a href="CONTRIBUTING.md">Katkı ver</a> ·
-  <a href="LICENSE">AGPL-3.0</a>
-</p>
+  <p>Windows ve macOS için hızlı ekran yakalama, işaretleme ve çevrimdışı OCR.</p>
 
-Bir alan seç, işaretle, panoya kopyala veya PNG/JPEG olarak kaydet. **Metni al**, seçtiğin görüntüdeki metni çevrimdışı okur. Ekran görüntüleri ve tanınan metin cihazdan çıkmaz. Hesap veya telemetri yok.
+  [![GitHub Release](https://img.shields.io/github/v/release/sametbasbug/equinox-capture?label=Release&color=7358e8)](https://github.com/sametbasbug/equinox-capture/releases/latest) [![CI](https://github.com/sametbasbug/equinox-capture/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sametbasbug/equinox-capture/actions/workflows/ci.yml) [![Lisans: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-3f9e88)](LICENSE) ![Platformlar](https://img.shields.io/badge/macOS%20%2B%20Windows-ARM64%20%2F%20x64-38465d)
 
-![Örnek masaüstünde alan seçimi ve işaretleme araç çubuğu](docs/capture-preview.png)
+  **[Kurulum](#equinox-capture-kurulumu)** · **[Özellikler](#neler-yapabilirsin)** · **[Kullanım](#hızlı-başlangıç)** · **[Dokümantasyon](#dokümantasyon)** · **[English](docs/README.en.md)**
+</div>
 
-## İndir
+---
 
-Windows x64/ARM64 ve macOS (Apple Silicon ve Intel) için [kurulum adımları](docs/install.md). Aynı komut daha sonra güncelleme için de kullanılabilir.
+## Equinox Capture kurulumu
 
-## Kullanım
+Her platform için tek komut. Node.js veya derleyici kurman gerekmez.
+
+### macOS: Apple Silicon ve Intel
+
+**macOS 14 veya üzeri.** Terminal’de çalıştır:
+
+```bash
+curl -fsS https://capture.sametbasbug.dev/install/install-equinox-capture.sh | /bin/bash
+```
+
+İlk yakalamada macOS ekran kaydı izni isterse Sistem Ayarları’ndan Capture’a izin ver.
+
+### Windows: x64 ve ARM64
+
+**Windows 10/11 x64 veya Windows 11 ARM64.** PowerShell’de çalıştır:
+
+```powershell
+irm https://capture.sametbasbug.dev/install/install-equinox-capture.ps1 | iex
+```
+
+Kurulum komutu platformuna uygun paketi indirir ve imzalı manifest ile SHA-256 değerini doğrular. Çalıştırmadan önce [kurulum betiklerinin kaynağına](scripts/distribution/) bakabilirsin.
+
+**Güncelleme:** 0.2.0 ve sonrasında **Ayarlar → Güncelleme** bölümünü kullan. Güncelleme tam paketi indirir; ara sürümleri kurman gerekmez. Daha eski sürümlerde Capture’ı kapatıp kurulum komutunu yeniden çalıştır. Ayarların ve OCR dil paketlerin korunur.
+
+[GitHub Releases](https://github.com/sametbasbug/equinox-capture/releases) yalnızca kaynak kod arşivlerini içerir. Uygulamayı kurmak için yukarıdaki komutu kullan.
+
+## Neler yapabilirsin?
+
+| Özellik | Ne işe yarar? |
+| --- | --- |
+| **Alan seç ve işaretle** | Seçimi taşı veya boyutlandır. Kalem, ok, çizgi, dikdörtgen, elips, metin ve pikselleştirme araçlarını kullan. |
+| **Kopyala veya kaydet** | Görüntüyü panoya al ya da PNG/JPEG olarak kaydet. İmlecin bulunduğu ekranı seçiciyi açmadan kaydetmek için ayrı bir kısayol ata. |
+| **Metni çevrimdışı al** | Türkçe ve İngilizce hazır. Japonca, Korece, Basitleştirilmiş ve Geleneksel Çinceyi **Ayarlar → Metin tanıma → Dil paketleri** bölümünden ayrı ayrı indir. |
+| **Kendi kısayolunu seç** | Ctrl veya Shift şart değil. Windows’ta `Numpad 5` iki Num Lock durumunda da çalışır. Kayıt klasörünü, biçimi ve arayüz dilini de ayarlayabilirsin. |
+
+Ekran görüntüleri ve tanınan metin cihazında kalır. Hesap ve telemetri yok. OCR, kayıtlı görüntüyü değiştirmeden küçük yazıları büyütebilir ve sığmadığı için alt satıra taşan metni birleştirebilir.
+
+![Equinox Capture alan seçimi ve işaretleme araç çubuğu](docs/capture-preview.png)
+
+## Hızlı başlangıç
 
 | İşlem | Kısayol veya düğme |
-|---|---|
-| Alan yakala | Windows: `Ctrl+Shift+2` · macOS: `⌘⇧2` · veya sistem tepsisi/menü çubuğu |
+| --- | --- |
+| Alan yakala | Windows: `Ctrl+Shift+2` · macOS: `⌘⇧2` |
 | Görüntüyü kopyala | **Kopyala** veya `Enter` |
-| Seçimi anında panoya al | Alanı sürüklerken Windows’ta `Ctrl`, macOS’ta `⌘` basılı tut |
+| Seçimi anında kopyala | Alanı sürüklerken Windows’ta `Ctrl`, macOS’ta `⌘` basılı tut |
 | Görüntüyü kaydet | **Kaydet** veya `Ctrl/Cmd+S` |
 | Ekranın tamamını seç | `Ctrl/Cmd+A` |
 | Metni kopyala | **Metni al** |
-| Seçimden çık | `Esc` |
+| İptal et | `Esc` |
 
-Seçimi içinden sürükleyerek taşı, tutamaçlarından sürükleyerek yeniden boyutlandır. Kalem, ok, çizgi, dikdörtgen, elips, metin, pikselleştirme ve geri alma araç çubuğunda. Windows’ta tepsi simgesine sol tıklamak alan seçiciyi, sağ tıklamak menüyü açar.
+Ayarları Windows’ta sistem tepsisinden, macOS’ta menü çubuğundan açabilirsin. Windows’ta tepsi simgesine sol tıklamak alan yakalamayı, sağ tıklamak menüyü açar.
 
-**Ayarlar** menüsünden kısayolları, kayıt klasörünü, PNG/JPEG biçimini, doğrudan kaydetmeyi, imleç görünürlüğünü veya arayüz dilini değiştirebilirsin. Windows’ta `Numpad 5` kısayolu iki Num Lock durumunda da çalışır. İstersen ayrı bir **Tam ekranı kaydet** kısayolu atayıp imlecin bulunduğu ekranı açılır pencere olmadan kaydedebilirsin.
+## Dokümantasyon
 
-### Çevrimdışı OCR
+| Rehber | İçerik |
+| --- | --- |
+| [Kurulum ve güncelleme](docs/install.md) | Sistem gereksinimleri ve platform komutları |
+| [Dağıtım](docs/distribution.md) | İmzalı paketler, yayın onayı ve eski paketlerin temizliği |
+| [Değişiklik günlüğü](CHANGELOG.md) | Sürümlerde nelerin değiştiği |
+| [Katkı rehberi](CONTRIBUTING.md) · [Issue aç](https://github.com/sametbasbug/equinox-capture/issues/new/choose) | Yerel geliştirme, hata bildirimi ve öneriler |
+| [Güvenlik](SECURITY.md) · [Üçüncü taraf bildirimleri](THIRD_PARTY_NOTICES.md) | Özel güvenlik bildirimi ve bileşen lisansları |
 
-Türkçe ve İngilizce hazır gelir. **Ayarlar → Metin tanıma → Dil paketleri** bölümünden Japonca, Korece, Basitleştirilmiş Çince ve Geleneksel Çinceyi ayrı ayrı indirebilirsin. Bir kez indirilen dil çevrimdışı çalışır. Arayüz dili ile OCR dili birbirinden bağımsızdır.
+## Geliştiriciler için
 
-Küçük seçimler daha iyi tanınması için yalnızca OCR sırasında büyütülür. Ekran genişliği yüzünden kırıldığı belirgin olan satırlar aynı paragrafta birleştirilir; belirsiz satır sonları olduğu gibi kalır.
+Arayüz: TypeScript ve Canvas. Masaüstü: Rust ve Tauri 2. Ekran yakalama: macOS’ta ScreenCaptureKit, Windows’ta XCap. Yerel derleme için [katkı rehberindeki](CONTRIBUTING.md) ön koşullara bak.
 
-## Geliştirme ve destek
-
-Arayüz TypeScript ve Canvas, masaüstü katmanı Rust ve Tauri 2 ile yazıldı. Yakalama macOS’ta ScreenCaptureKit, Windows’ta XCap kullanır.
-
-- [Katkı ve yerel derleme rehberi](CONTRIBUTING.md)
-- [Hata bildir veya özellik öner](https://github.com/sametbasbug/equinox-capture/issues/new/choose)
-- [Güvenlik açığını özel bildir](SECURITY.md)
-- [Lisans ve üçüncü taraf bildirimleri](THIRD_PARTY_NOTICES.md)
-
-Equinox Capture, [GNU AGPL v3.0](LICENSE) lisansıyla dağıtılır. Üçüncü taraf bileşenleri kendi lisanslarını korur.
+Equinox Capture [GNU AGPL v3.0](LICENSE) ile lisanslanmıştır.

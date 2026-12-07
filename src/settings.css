@@ -23,7 +23,7 @@ button, select { color: inherit; font: inherit; }
 .product { display: block; font-size: 11px; font-weight: 650; color: var(--quiet); }
 h1 { font-size: 25px; line-height: 1.15; letter-spacing: -.035em; margin: 0; }
 #preferences { min-height: 0; display: grid; grid-template-rows: auto minmax(0,1fr) auto; }
-.tabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 3px; padding: 4px; margin: 0 24px; border: 1px solid var(--line); border-radius: 11px; background: var(--control); }
+.tabs { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 3px; padding: 4px; margin: 0 24px; border: 1px solid var(--line); border-radius: 11px; background: var(--control); }
 .tabs button { min-width: 0; padding-inline: 3px; border: 0; background: transparent; border-radius: 7px; color: var(--quiet); font-size: 12px; }
 .tabs button[aria-selected="true"] { background: var(--active-tab); color: var(--accent); font-weight: 750; }
 fieldset { padding: 16px 24px 18px; margin: 0; min-inline-size: 0; min-block-size: 0; border: 0; overflow: auto; }
@@ -74,3 +74,11 @@ kbd { font: 650 10px ui-monospace, monospace; }
 #language { min-width: 0; max-width: 100%; }
 .pack-intro p { margin: 0; }
 [data-ocr-pack] button { min-width: 76px; }
+
+.update-note { color: var(--quiet); font-size: 11px; line-height: 1.5; margin: 8px 3px; }
+.update-detail progress { width: 100%; height: 7px; accent-color: var(--accent); }
+#update-status[data-tone="error"] { color: var(--danger); }
+#update-current, #update-release { font-variant-numeric: tabular-nums; }
+@media (max-width: 440px) {
+ .tabs button { white-space: normal; hyphens: auto; }
+}

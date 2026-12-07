@@ -2,7 +2,7 @@ import { createPublicKey } from 'node:crypto';
 import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assetKey, manifestKey, TARGETS, SHA, MAX_MANIFEST, LIVE, installerKeys, packageNames,
+import { assetKey, manifestKey, TARGETS, SHA, MAX_MANIFEST, MAX_PACKAGE, LIVE, installerKeys, packageNames,
   signedManifest, readManifest, fileFingerprint } from './protocol.mjs';
 import { createStore, ORIGIN } from './store.mjs';
 import { prune, BUDGET } from './retention.mjs';
@@ -59,7 +59,7 @@ try {
       .replace('@RSA_EXPONENT@', Buffer.from(jwk.e, 'base64url').toString('base64'));
     const path = join(work, basename);
     await writeFile(path, script);
-    const old = await store.get(object, 96 * 1024 * 1024, true);
+    const old = await store.get(object, MAX_PACKAGE, true);
     await store.put(object, path, { expected: old?.etag, cache: 'no-store', type: 'text/plain; charset=utf-8' });
   }
   // Last write is the atomic public switch. No current manifest is changed until all immutable

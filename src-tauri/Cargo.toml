@@ -1,6 +1,6 @@
 [package]
 name = "equinox-capture"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "AGPL-3.0-only"
 
@@ -12,6 +12,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 arboard = "3"
+base64 = "0.23"
+ring = "0.17"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 hex = "0.4"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }

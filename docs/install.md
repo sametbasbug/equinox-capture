@@ -16,9 +16,9 @@ irm https://capture.sametbasbug.dev/install/install-equinox-capture.ps1 | iex
 curl -fsS https://capture.sametbasbug.dev/install/install-equinox-capture.sh | /bin/bash
 ```
 
-**Güncelleme:** Capture’ı kapatıp aynı komutu çalıştır. Ayarların ve OCR dil paketlerin korunur. Node.js gerekmez.
+**Güncelleme:** 0.2.0 ve sonrasında Ayarlar → Güncelleme’yi kullan. Eski sürümlerde Capture’ı kapatıp aynı komutu çalıştır. Ayarların ve OCR dil paketlerin korunur. Node.js gerekmez.
 
-**Update:** Quit Capture and run the same command. Settings and OCR language packs are preserved. Node.js is not required.
+**Update:** Use Settings → Update on 0.2.0 and later. On older releases, quit Capture and run the same command. Settings and OCR language packs are preserved. Node.js is not required.
 
 Kurulum betiği paketin imzalı manifestini ve SHA-256 değerini doğrular. Normal işletim sistemi kontrolleri ve ekran kaydı izinleri geçerlidir.
 

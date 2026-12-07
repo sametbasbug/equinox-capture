@@ -27,10 +27,13 @@ Menü çubuğundaki veya sistem tepsisindeki **Ayarlar…** menüsünden tek tu�
 
 ## Kullanım
 
+Windows’ta Capture tepsi simgesine sol tıklamak alan seçiciyi açar; sağ tıklamak menüyü açar.
+
 | İşlem | Kısayol veya düğme |
 | --- | --- |
 | Alan yakala | Windows: `Ctrl+Shift+2` · macOS: `⌘⇧2` · ya da sistem tepsisi/menü çubuğu |
 | Görüntüyü kopyala | **Kopyala** veya `Enter` |
+| Seçimi anında panoya al | Windows: `Ctrl` · macOS: `⌘` basılıyken alanı sürükle |
 | Görüntüyü kaydet | **Kaydet** veya `Ctrl/Cmd+S` |
 | Ekranın tamamını seç | `Ctrl/Cmd+A` |
 | Metni kopyala | **Metni al** |

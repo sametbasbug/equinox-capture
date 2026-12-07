@@ -21,7 +21,7 @@ type Tool = 'cursor'|'pen'|'arrow'|'line'|'box'|'oval'|'text'|'pixel';
 type Mark = {tool:Exclude<Tool,'cursor'>;points:Point[];color:string;text?:string};
 const tools: Array<[Tool,string]> = [['cursor','Seçim'],['pen','Kalem'],['arrow','Ok'],['line','Çizgi'],['box','Dikdörtgen'],['oval','Elips'],['text','Metin'],['pixel','Pikselleştir']];
 const button = (id:string,label:string, word=false) => '<button type="button" data-action="'+id+'" title="'+label+'" aria-label="'+label+'">'+icon(glyph[id])+(word?'<span>'+label+'</span>':'')+'</button>';
-root.innerHTML = '<canvas id="frame" aria-hidden="true"></canvas><canvas id="marks" aria-hidden="true"></canvas><div id="hit"></div><div id="selection" hidden></div>'+
+root.innerHTML = '<canvas id="frame" aria-hidden="true"></canvas><div id="shade" aria-hidden="true"></div><canvas id="marks" aria-hidden="true"></canvas><div id="hit"></div><div id="selection" hidden></div>'+
  '<div id="tip"><strong>Alan seç</strong><span>Sürükleyerek başla</span><kbd title="İptal">Esc</kbd></div>'+
  '<div id="measure" hidden></div><div id="bar" role="toolbar" aria-label="Yakalama araçları" hidden>'+
  tools.map(([id,label])=>button(id,label)).join('')+'<label id="colour" title="Çizim rengi"><input type="color" aria-label="Çizim rengi" value="#f05a67"></label><i></i>'+
@@ -29,7 +29,7 @@ root.innerHTML = '<canvas id="frame" aria-hidden="true"></canvas><canvas id="mar
  '<output id="notice" aria-live="polite"></output>';
 const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
 const frame=$<HTMLCanvasElement>('frame'), overlay=$<HTMLCanvasElement>('marks'), hit=$('hit'), sel=$('selection');
-const bar=$('bar'), measure=$('measure'), tip=$('tip'), notice=$('notice');
+const bar=$('bar'), measure=$('measure'), tip=$('tip'), notice=$('notice'), shade=$('shade');
 const context=overlay.getContext('2d')!;
 const raster=frame.getContext('2d',{alpha:false})!;
 const color=root.querySelector<HTMLInputElement>('input[type=color]')!;
@@ -83,6 +83,8 @@ function queueDraw() {
 }
 function refresh() {
  tip.hidden=!ready||!!active;sel.hidden=!active||active.w<1||active.h<1;
+ // One mask is always in place, including before the first pointer event.
+ shade.hidden=!sel.hidden;
  bar.hidden=!active||active.w<4||active.h<4||!!anchor||!!move||!!resize;
  measure.hidden=sel.hidden;
  if(!active)return;

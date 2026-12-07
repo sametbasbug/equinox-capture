@@ -21,7 +21,8 @@
         "resizable": false,
         "alwaysOnTop": true,
         "skipTaskbar": true,
-        "shadow": false
+        "shadow": false,
+        "backgroundColor": "#15131a"
       },
       {
         "label": "settings",

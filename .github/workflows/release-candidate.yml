@@ -285,6 +285,15 @@ jobs:
             src-tauri/target/${{ matrix.rust_target }}/release/deps
             src-tauri/target/${{ matrix.rust_target }}/release/.fingerprint
           key: ${{ steps.deps-key.outputs.key }}
+      - name: Select previously verified x64 engine for the unchanged vcpkg manifest
+        id: ocr-compatibility
+        if: matrix.phase != 'rust'
+        shell: pwsh
+        run: |
+          $digest = (Get-FileHash -LiteralPath vcpkg.json -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($env:CAPTURE_ARCH -eq 'x64' -and $digest -ceq 'fc0183f59ebd55549241a241458f605ba7220d2fa9b76cdb0bd89c6a12160cf8') {
+            'key=capture-staged-ocr-win-x64-dbd9ceb720ebf65ca7d6be04198d277a4b973b9615404211c0db7e11fba34a37-v1' >> $env:GITHUB_OUTPUT
+          }
       - name: Restore verified OCR engine
         id: staged-ocr
         if: matrix.phase != 'rust'
@@ -292,20 +301,31 @@ jobs:
         with:
           path: src-tauri/ocr/engine
           key: capture-staged-ocr-win-${{ matrix.arch }}-${{ hashFiles('vcpkg.json', 'scripts/stage-windows-ocr.ps1', 'scripts/vcpkg-triplets/*windows-static.cmake') }}-v1
+          restore-keys: ${{ steps.ocr-compatibility.outputs.key }}
+      - name: Check staged OCR inputs
+        id: ocr-ready
+        if: matrix.phase != 'rust'
+        shell: pwsh
+        run: |
+          if ((Test-Path -LiteralPath 'src-tauri/ocr/engine/tesseract.exe' -PathType Leaf) -and
+              (Test-Path -LiteralPath 'src-tauri/ocr/engine/licenses/tesseract.txt' -PathType Leaf) -and
+              (Test-Path -LiteralPath 'src-tauri/ocr/engine/licenses/leptonica.txt' -PathType Leaf)) {
+            'ready=true' >> $env:GITHUB_OUTPUT
+          }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: matrix.phase == 'ocr' && steps.staged-ocr.outputs.cache-hit != 'true'
+        if: matrix.phase == 'ocr' && steps.ocr-ready.outputs.ready != 'true'
         with:
           repository: microsoft/vcpkg
           ref: 0e54c56a29db185d784a3afeb864b8ca822c1866
           path: .vcpkg
           persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.phase == 'ocr' && steps.staged-ocr.outputs.cache-hit != 'true'
+        if: matrix.phase == 'ocr' && steps.ocr-ready.outputs.ready != 'true'
         with:
           path: .ci-cache/vcpkg
           key: vcpkg-windows-${{ matrix.arch }}-static-${{ hashFiles('vcpkg.json', 'scripts/vcpkg-triplets/*windows-static.cmake') }}-v1
       - name: Stage and verify offline OCR if needed
-        if: matrix.phase == 'ocr' && steps.staged-ocr.outputs.cache-hit != 'true'
+        if: matrix.phase == 'ocr' && steps.ocr-ready.outputs.ready != 'true'
         shell: pwsh
         run: |
           & ./.vcpkg/bootstrap-vcpkg.bat -disableMetrics

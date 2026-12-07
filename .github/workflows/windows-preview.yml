@@ -28,7 +28,7 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Prepare Rust
         id: rust
         shell: bash
@@ -37,7 +37,7 @@ jobs:
           echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
       - name: Restore shared Rust build
         id: rust-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
@@ -45,7 +45,7 @@ jobs:
             ~/.cargo/registry/src
             src-tauri/target/debug
           key: "capture-portable-windows-2025-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}-v1"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: github.event_name == 'workflow_dispatch' || steps.rust-cache.outputs.cache-hit != 'true'
         with:
           node-version: '24'
@@ -58,13 +58,13 @@ jobs:
         run: npm test
       - name: Restore staged offline OCR
         id: staged-ocr
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src-tauri/ocr/engine
           key: "capture-staged-ocr-win-x64-${{ hashFiles('vcpkg.json', 'scripts/stage-windows-ocr.ps1') }}-v1"
       - name: Checkout pinned vcpkg
         if: steps.staged-ocr.outputs.cache-hit != 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: microsoft/vcpkg
           ref: 0e54c56a29db185d784a3afeb864b8ca822c1866
@@ -72,7 +72,7 @@ jobs:
           persist-credentials: false
       - name: Restore OCR build inputs
         if: steps.staged-ocr.outputs.cache-hit != 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ci-cache/vcpkg
           key: "vcpkg-windows-x64-static-${{ hashFiles('vcpkg.json') }}-v1"
@@ -85,7 +85,7 @@ jobs:
           ./scripts/stage-windows-ocr.ps1 -VcpkgExecutable './.vcpkg/vcpkg.exe' -InstallDirectory (Join-Path $env:RUNNER_TEMP 'capture-vcpkg-installed')
       - name: Share staged OCR from main
         if: github.ref == 'refs/heads/main' && steps.staged-ocr.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src-tauri/ocr/engine
           key: ${{ steps.staged-ocr.outputs.cache-primary-key }}
@@ -97,7 +97,7 @@ jobs:
         run: npm run tauri -- build --debug --bundles nsis
       - name: Share Rust build cache from main
         if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
@@ -215,7 +215,7 @@ jobs:
               throw 'Setup did not install an uninstaller'
             }
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'workflow_dispatch'
         with:
           name: equinox-capture-windows-x64-preview

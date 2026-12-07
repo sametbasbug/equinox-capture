@@ -1,64 +1,58 @@
-<p align="center"><img src="src-tauri/icons/icon.png" alt="" width="72" height="72"></p>
+<img src="docs/banner.webp" alt="Equinox Capture" width="100%">
+
 <h1 align="center">Equinox Capture</h1>
 <p align="center">Windows ve macOS için sade, yerel ekran yakalama aracı.</p>
 <p align="center">
-  <a href="https://github.com/sametbasbug/equinox-capture/actions/workflows/check.yml"><img alt="Windows ve macOS derleme kontrolleri" src="https://github.com/sametbasbug/equinox-capture/actions/workflows/check.yml/badge.svg?branch=main"></a>
-  · <a href="docs/README.en.md">English</a>
+  <a href="https://github.com/sametbasbug/equinox-capture/releases/tag/v0.1.0">İndir</a> ·
+  <a href="docs/README.en.md">English</a> ·
+  <a href="CONTRIBUTING.md">Katkı ver</a> ·
+  <a href="LICENSE">AGPL-3.0</a>
 </p>
 
-![Equinox Capture alan seçimi ve düzenleme araç çubuğu](docs/capture-preview.png)
+Bir alan seç, işaretle, panoya kopyala veya PNG/JPEG olarak kaydet. **Metni al**, seçtiğin görüntüdeki metni çevrimdışı okur. Ekran görüntüleri ve tanınan metin cihazdan çıkmaz. Hesap veya telemetri yok.
 
-*Uygulamanın arayüzü, örnek masaüstü üzerinde.*
+![Örnek masaüstünde alan seçimi ve işaretleme araç çubuğu](docs/capture-preview.png)
 
-Bir alan seç, gerekiyorsa işaretle, sonra panoya kopyala ya da PNG olarak kaydet.
-**Metni al**, seçtiğin görüntüdeki Türkçe ve İngilizce metni panoya kopyalar. Görüntü veya metin internete gönderilmez; hesap ya da telemetri yoktur.
+## İndir
 
-## Önizlemeyi dene
+[Equinox Capture v0.1.0](https://github.com/sametbasbug/equinox-capture/releases/tag/v0.1.0) sayfasında, **Assets** bölümünden cihazına uygun paketi seç. GitHub hesabı gerekmez.
 
-**Windows x64:** [Windows preview](https://github.com/sametbasbug/equinox-capture/actions/workflows/windows-preview.yml) sayfasındaki başarılı bir çalıştırmadan `equinox-capture-windows-x64-preview` çıktısını indir. ZIP'in tamamını çıkar ve `portable/equinox-capture.exe` dosyasını çalıştır. OCR motoru ve iki dil dosyası dahildir; ayrıca Tesseract kurmak gerekmez.
+| Platform | Paket |
+|---|---|
+| Windows x64 | Kurulum dosyası veya taşınabilir ZIP. Taşınabilir sürümde ZIP’in tamamını çıkar ve uygulamayı çalıştır. Windows’ta WebView2 gerekir. |
+| macOS 14+ | İşlemcine uygun Apple Silicon (arm64) veya Intel (x64) ZIP’i. Arşivi aç ve uygulamayı Applications klasörüne taşı. İlk yakalamada Ekran Kaydı izni gerekir. |
 
-**macOS 14+:** [macOS preview](https://github.com/sametbasbug/equinox-capture/actions/workflows/macos-preview.yml) çıktılarında Apple Silicon (arm64) veya Intel (x64) paketini seç. Çıktının içindeki ZIP’i aç; OCR motoru ve iki dil dosyası uygulamaya dahildir. İlk ekran yakalamada Ekran Kaydı izni gerekir.
-
-İki platformda da alan yakalama, işaretleme, PNG kaydetme, panoya kopyalama ve çevrimdışı OCR aynı araç çubuğunda yer alır.
-
-Bu bir geliştirme önizlemesi. Test paketleri imzasızdır; test edilen makineler dışında, özellikle farklı DPI’lı ekranlarda ve ARM64 Windows’ta, uyumluluk henüz doğrulanmadı.
-
-Menü çubuğundaki veya sistem tepsisindeki **Ayarlar…** menüsünden tek tuş veya tuş birleşimi kaydedebilir (ör. Numpad 5), seçim biter bitmez panoya kopyalamayı açabilir, kayıt klasörü ve PNG/JPEG biçimini seçebilir, kaydetme penceresini atlayabilir ve OCR dilini değiştirebilirsin. Windows’ta Numpad 5, Num Lock açıkken de kapalıyken de aynı kısayol olarak kaydedilir.
-
-İstersen son seçilen alanı aynı ekran düzeninde yeniden açabilir veya görüntüye fare imlecini dahil edebilirsin. **Tam ekranı kaydet** için ayrı bir tuş atayıp kayıt klasörü seçtiğinde, imlecin bulunduğu ekran seçim penceresi açılmadan o klasöre kaydedilir. Arayüz dili (Türkçe veya İngilizce), OCR dilinden bağımsızdır.
-
-Türkçe ve İngilizce OCR hazır gelir. **Ayarlar → Metin tanıma → Dil paketleri** bölümünden Japonca, Korece, Basitleştirilmiş Çince veya Geleneksel Çinceyi indirip tanıma dili olarak seçebilirsin. İlk indirmeden sonra OCR çevrimdışı çalışır; görüntüler cihazdan çıkmaz.
+Windows ARM64 için ayrı paket yok. İlk sürüm, dağıtım sertifikasıyla imzalanmamış ve macOS’ta noter onayı almamıştır; işletim sistemi uyarı gösterebilir. Paketleri yalnızca yukarıdaki resmi GitHub sürümünden indir. SHA-256 özetleri sürüm dosyalarıyla birlikte verilir.
 
 ## Kullanım
 
-Windows’ta Capture tepsi simgesine sol tıklamak alan seçiciyi açar; sağ tıklamak menüyü açar.
-
 | İşlem | Kısayol veya düğme |
-| --- | --- |
-| Alan yakala | Windows: `Ctrl+Shift+2` · macOS: `⌘⇧2` · ya da sistem tepsisi/menü çubuğu |
+|---|---|
+| Alan yakala | Windows: `Ctrl+Shift+2` · macOS: `⌘⇧2` · veya sistem tepsisi/menü çubuğu |
 | Görüntüyü kopyala | **Kopyala** veya `Enter` |
-| Seçimi anında panoya al | Windows: `Ctrl` · macOS: `⌘` basılıyken alanı sürükle |
+| Seçimi anında panoya al | Alanı sürüklerken Windows’ta `Ctrl`, macOS’ta `⌘` basılı tut |
 | Görüntüyü kaydet | **Kaydet** veya `Ctrl/Cmd+S` |
 | Ekranın tamamını seç | `Ctrl/Cmd+A` |
 | Metni kopyala | **Metni al** |
 | Seçimden çık | `Esc` |
 
-Seçimi taşımak için içinden, boyutlandırmak için tutamaçlarından sürükle. Araç çubuğunda kalem, ok, çizgi, dikdörtgen, elips, metin, pikselleştirme ve geri alma var.
+Seçimi içinden sürükleyerek taşı, tutamaçlarından sürükleyerek yeniden boyutlandır. Kalem, ok, çizgi, dikdörtgen, elips, metin, pikselleştirme ve geri alma araç çubuğunda. Windows’ta tepsi simgesine sol tıklamak alan seçiciyi, sağ tıklamak menüyü açar.
 
-## Geliştirme
+**Ayarlar** menüsünden kısayolları, kayıt klasörünü, PNG/JPEG biçimini, doğrudan kaydetmeyi, imleç görünürlüğünü veya arayüz dilini değiştirebilirsin. Windows’ta `Numpad 5` kısayolu iki Num Lock durumunda da çalışır. İstersen ayrı bir **Tam ekranı kaydet** kısayolu atayıp imlecin bulunduğu ekranı açılır pencere olmadan kaydedebilirsin.
 
-[Tauri 2](https://v2.tauri.app/start/prerequisites/) ön koşulları, Rust stable ve Node.js 24 gerekir. Arayüz TypeScript ve Canvas, masaüstü katmanı Rust ile yazıldı. Yakalamada macOS ScreenCaptureKit, Windows XCap kullanıyor.
+### Çevrimdışı OCR
 
-```sh
-npm ci
-npm test
-npm run tauri -- dev
-```
+Türkçe ve İngilizce hazır gelir. **Ayarlar → Metin tanıma → Dil paketleri** bölümünden Japonca, Korece, Basitleştirilmiş Çince ve Geleneksel Çinceyi ayrı ayrı indirebilirsin. Bir kez indirilen dil çevrimdışı çalışır. Arayüz dili ile OCR dili birbirinden bağımsızdır.
 
-macOS’ta doğrudan kaynak koddan çalışırken, paketlenmiş motor yoksa yerel Homebrew Tesseract kullanılabilir. Önizleme paketlerinde bu kurulum gerekmez.
+Küçük seçimler daha iyi tanınması için yalnızca OCR sırasında büyütülür. Ekran genişliği yüzünden kırıldığı belirgin olan satırlar aynı paragrafta birleştirilir; belirsiz satır sonları olduğu gibi kalır.
 
-Günlük geliştirmede `npm test` ve `npm run build` çalıştır. PR, Windows ve macOS derleme kontrollerini yapar. Windows için **Run workflow** varsayılan olarak portable paketi üretir. Kurulum dosyası ve kurulum/kaldırma testi gerektiğinde **Also build and test the NSIS installer** kutusunu işaretle. İlgili girdiler değiştiğinde `main` Windows derleme ve OCR önbelleklerini hazırlar; otomatik olarak paket yayımlamaz.
+## Geliştirme ve destek
 
-OCR, [Tesseract](https://github.com/tesseract-ocr/tesseract) ve [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0) kullanıyor. Dil verilerinin lisansı [depoda](src-tauri/ocr/LICENSE); paketler motorun ve bağımlılıklarının bildirimlerini de içerir. İsteğe bağlı modeller [Tesseract’ın sabitlenmiş model kaynağından](https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd) alınır ve SHA-256 ile doğrulanır.
+Arayüz TypeScript ve Canvas, masaüstü katmanı Rust ve Tauri 2 ile yazıldı. Yakalama macOS’ta ScreenCaptureKit, Windows’ta XCap kullanır.
 
-Bir sorun bulduysan [issue aç](https://github.com/sametbasbug/equinox-capture/issues/new/choose). Sürüm veya derleme bağlantısını, işletim sistemini ve sorunu tekrar oluşturma adımlarını ekle.
+- [Katkı ve yerel derleme rehberi](CONTRIBUTING.md)
+- [Hata bildir veya özellik öner](https://github.com/sametbasbug/equinox-capture/issues/new/choose)
+- [Güvenlik açığını özel bildir](SECURITY.md)
+- [Lisans ve üçüncü taraf bildirimleri](THIRD_PARTY_NOTICES.md)
+
+Equinox Capture, [GNU AGPL v3.0](LICENSE) lisansıyla dağıtılır. Üçüncü taraf bileşenleri kendi lisanslarını korur.

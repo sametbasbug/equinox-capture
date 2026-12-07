@@ -19,7 +19,7 @@ body { margin: 0; }
 button, select { color: inherit; font: inherit; }
 .settings { max-width: 680px; height: 100dvh; margin: auto; display: grid; grid-template-rows: auto minmax(0,1fr); }
 .heading { display: flex; align-items: center; gap: 12px; padding: 22px 24px 16px; }
-.brand { width: 42px; height: 42px; display: grid; place-items: center; flex: none; border-radius: 12px; background: var(--active-tab); color: var(--accent); }
+.brand { width: 42px; height: 42px; display: block; object-fit: cover; flex: none; border-radius: 11px; }
 .product { display: block; font-size: 11px; font-weight: 650; color: var(--quiet); }
 h1 { font-size: 25px; line-height: 1.15; letter-spacing: -.035em; margin: 0; }
 #preferences { min-height: 0; display: grid; grid-template-rows: auto minmax(0,1fr) auto; }

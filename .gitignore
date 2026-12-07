@@ -9,3 +9,6 @@
 /.vcpkg/
 /src-tauri/ocr/engine/*
 !/src-tauri/ocr/engine/.gitkeep
+/distribution/
+/src-tauri/third-party/*
+!/src-tauri/third-party/.gitkeep

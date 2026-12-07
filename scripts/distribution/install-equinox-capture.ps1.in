@@ -55,7 +55,13 @@ try {
     Write-Host "Verifying Equinox Capture $version (Windows x64)..."
     $setup = Join-Path $work 'Equinox Capture Setup.exe'
     Receive-CaptureFile "snapshots/$sha/capture-win32-x64.exe" $setup $bytes
-    if ((Get-Item -LiteralPath $setup).Length -ne $bytes -or (Get-FileHash -Algorithm SHA256 -LiteralPath $setup).Hash.ToLowerInvariant() -cne $hash) {
+    $file = [IO.File]::OpenRead($setup)
+    $digest = [Security.Cryptography.SHA256]::Create()
+    try {
+        if ($file.Length -ne $bytes) { throw 'Download size does not match.' }
+        $actual = [BitConverter]::ToString($digest.ComputeHash($file)).Replace('-', '').ToLowerInvariant()
+    } finally { $digest.Dispose(); $file.Dispose() }
+    if ($actual -cne $hash) {
         throw 'Download size or SHA-256 does not match.'
     }
     if ($VerifyOnly) { Write-Host "Verified $version $sha. No app was installed."; return }

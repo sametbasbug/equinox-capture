@@ -21,6 +21,7 @@ These are development builds without distribution signatures. Mixed-DPI configur
 | --- | --- |
 | Start a capture | Windows: `Ctrl+Shift+2` · macOS: `⌘⇧2` · or the tray/menu bar |
 | Copy the image | **Kopyala** or `Enter` |
+| Copy immediately after selecting | Hold `Ctrl` on Windows or `⌘` on macOS while dragging |
 | Save a PNG | **Kaydet** |
 | Copy text | **Metni al** |
 | Cancel | `Esc` |

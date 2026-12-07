@@ -627,8 +627,17 @@ fn main() {
                 .text("settings", "Ayarlar…")
                 .text("quit", "Çık")
                 .build()?;
-            let _tray = TrayIconBuilder::new()
-                .menu(&menu)
+            let tray = TrayIconBuilder::new().menu(&menu);
+            #[cfg(windows)]
+            let tray = tray.show_menu_on_left_click(false).on_tray_icon_event(|tray, event| {
+                use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+                if matches!(event, TrayIconEvent::Click {
+                    button: MouseButton::Left, button_state: MouseButtonState::Up, ..
+                }) {
+                    begin(tray.app_handle().clone());
+                }
+            });
+            let _tray = tray
                 .icon(Image::from_bytes(include_bytes!("../icons/icon.png"))?)
                 .tooltip("Equinox Capture")
                 .on_menu_event(|app, event| match event.id().as_ref() {

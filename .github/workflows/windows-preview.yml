@@ -1,9 +1,15 @@
 name: Windows preview
 on:
   workflow_dispatch:
+    inputs:
+      installer:
+        description: Also build and test the NSIS installer
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
+      - 'src-tauri/Cargo.lock'
       - 'vcpkg.json'
       - 'scripts/stage-windows-ocr.ps1'
       - '.github/workflows/windows-preview.yml'
@@ -12,71 +18,113 @@ permissions:
 concurrency:
   group: windows-preview-${{ github.ref }}
   cancel-in-progress: true
-# Trusted main pushes warm the shared OCR cache only. Packaging is opt-in.
+# Trusted main pushes warm the shared caches. Downloads are opt-in.
 jobs:
   preview:
     runs-on: windows-2025
     timeout-minutes: 35
+    env:
+      # The preview keeps debug assertions for smoke tests, but does not need PDBs.
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@v5
+      - name: Prepare Rust
+        id: rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Restore shared Rust build
+        id: rust-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            src-tauri/target/debug
+          key: "capture-portable-windows-2025-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}-v1"
       - uses: actions/setup-node@v5
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || steps.rust-cache.outputs.cache-hit != 'true'
         with:
           node-version: '24'
           cache: npm
-      - name: Prepare Rust
-        if: github.event_name == 'workflow_dispatch'
-        run: rustup toolchain install stable --profile minimal --no-self-update
       - name: Install frontend dependencies
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || steps.rust-cache.outputs.cache-hit != 'true'
         run: npm ci
       - name: Check selection geometry
         if: github.event_name == 'workflow_dispatch'
         run: npm test
+      - name: Restore staged offline OCR
+        id: staged-ocr
+        uses: actions/cache/restore@v4
+        with:
+          path: src-tauri/ocr/engine
+          key: "capture-staged-ocr-win-x64-${{ hashFiles('vcpkg.json', 'scripts/stage-windows-ocr.ps1') }}-v1"
       - name: Checkout pinned vcpkg
+        if: steps.staged-ocr.outputs.cache-hit != 'true'
         uses: actions/checkout@v5
         with:
           repository: microsoft/vcpkg
           ref: 0e54c56a29db185d784a3afeb864b8ca822c1866
           path: .vcpkg
           persist-credentials: false
-      - name: Restore OCR build cache
+      - name: Restore OCR build inputs
+        if: steps.staged-ocr.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: .ci-cache/vcpkg
           key: "vcpkg-windows-x64-static-${{ hashFiles('vcpkg.json') }}-v1"
-      - name: Restore Rust build cache
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            src-tauri/target
-          key: "tauri-windows-x64-debug-${{ hashFiles('src-tauri/Cargo.lock') }}-v1"
-      - name: Build and test the bundled OCR engine
+      - name: Build and test the bundled OCR engine on cache miss
+        if: steps.staged-ocr.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           & ./.vcpkg/bootstrap-vcpkg.bat -disableMetrics
           if ($LASTEXITCODE -ne 0) { throw 'vcpkg bootstrap failed' }
           ./scripts/stage-windows-ocr.ps1 -VcpkgExecutable './.vcpkg/vcpkg.exe' -InstallDirectory (Join-Path $env:RUNNER_TEMP 'capture-vcpkg-installed')
+      - name: Share staged OCR from main
+        if: github.ref == 'refs/heads/main' && steps.staged-ocr.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: src-tauri/ocr/engine
+          key: ${{ steps.staged-ocr.outputs.cache-primary-key }}
+      - name: Compile only the portable app
+        if: (github.event_name == 'workflow_dispatch' && !inputs.installer) || (github.event_name == 'push' && steps.rust-cache.outputs.cache-hit != 'true')
+        run: npm run tauri -- build --debug --no-bundle
       - name: Compile preview and create the NSIS installer
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.installer
         run: npm run tauri -- build --debug --bundles nsis
+      - name: Share Rust build cache from main
+        if: github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            src-tauri/target/debug
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
       - name: Collect preview files
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
+        env:
+          INCLUDE_INSTALLER: ${{ inputs.installer }}
         run: |
           $ErrorActionPreference = 'Stop'
           $out = 'windows-preview'
-          New-Item -ItemType Directory -Path $out, "$out/portable/ocr", "$out/installer" | Out-Null
+          New-Item -ItemType Directory -Path $out, "$out/portable/ocr" | Out-Null
           $target = 'src-tauri/target/debug'
           Copy-Item -LiteralPath "$target/equinox-capture.exe" -Destination "$out/portable/equinox-capture.exe"
           Copy-Item -LiteralPath 'src-tauri/ocr/LICENSE' -Destination "$out/portable/ocr/LICENSE"
           Copy-Item -LiteralPath 'src-tauri/ocr/engine' -Destination "$out/portable/ocr" -Recurse
           Copy-Item -LiteralPath 'src-tauri/ocr/tessdata' -Destination "$out/portable/ocr" -Recurse
-          $setup = @(Get-ChildItem -LiteralPath "$target/bundle/nsis" -Filter '*-setup.exe')
-          if ($setup.Count -ne 1) { throw 'Expected exactly one Windows setup file' }
-          Copy-Item -LiteralPath $setup[0].FullName -Destination "$out/installer"
+          if ($env:INCLUDE_INSTALLER -eq 'true') {
+            $setup = @(Get-ChildItem -LiteralPath "$target/bundle/nsis" -Filter '*-setup.exe')
+            if ($setup.Count -ne 1) { throw 'Expected exactly one Windows setup file' }
+            New-Item -ItemType Directory -Path "$out/installer" | Out-Null
+            Copy-Item -LiteralPath $setup[0].FullName -Destination "$out/installer"
+          }
           @(
             'Equinox Capture 0.1.0 internal preview (Windows x64)',
             'Unsigned test build. Use portable/equinox-capture.exe for non-installing QA.',
@@ -127,7 +175,7 @@ jobs:
           }
           if ($app.ExitCode -ne 0) { throw "The Settings window test failed: $($app.ExitCode)" }
       - name: Verify NSIS install, bundled OCR, and uninstall
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.installer
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'

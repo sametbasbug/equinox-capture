@@ -42,7 +42,7 @@ npm test
 npm run tauri -- dev
 ```
 
-For everyday changes, run `npm test` and `npm run build` locally. Pull requests run Windows and macOS source checks. Use **Run workflow** on the matching Actions page only when you need a preview package. Changes to the OCR build inputs on `main` warm the shared dependency cache without packaging the app.
+For everyday changes, run `npm test` and `npm run build` locally. Pull requests run Windows and macOS source checks. On Windows, **Run workflow** builds the portable preview by default. Select **Also build and test the NSIS installer** when you need an installer and its install/uninstall smoke test. Changes to the build inputs on `main` warm the shared Windows build and OCR caches without publishing a package.
 
 The UI uses TypeScript and Canvas. Rust handles the desktop integration, with ScreenCaptureKit on macOS and XCap on Windows. Offline OCR uses [Tesseract](https://github.com/tesseract-ocr/tesseract) with [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0). See the [language-model license](../src-tauri/ocr/LICENSE); the packages also ship dependency notices. Source-only macOS development can use Homebrew Tesseract if a bundled engine is not staged.
 

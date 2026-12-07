@@ -55,7 +55,7 @@ npm run tauri -- dev
 
 macOS’ta doğrudan kaynak koddan çalışırken, paketlenmiş motor yoksa yerel Homebrew Tesseract kullanılabilir. Önizleme paketlerinde bu kurulum gerekmez.
 
-Günlük geliştirmede `npm test` ve `npm run build` çalıştır. PR, Windows ve macOS derleme kontrollerini yapar. Tam önizleme paketi gerektiğinde Actions’taki ilgili iş akışını **Run workflow** düğmesiyle başlat; OCR bağımlılıkları değiştiğinde `main` sadece ortak önbelleği hazırlar.
+Günlük geliştirmede `npm test` ve `npm run build` çalıştır. PR, Windows ve macOS derleme kontrollerini yapar. Windows için **Run workflow** varsayılan olarak portable paketi üretir. Kurulum dosyası ve kurulum/kaldırma testi gerektiğinde **Also build and test the NSIS installer** kutusunu işaretle. İlgili girdiler değiştiğinde `main` Windows derleme ve OCR önbelleklerini hazırlar; otomatik olarak paket yayımlamaz.
 
 OCR, [Tesseract](https://github.com/tesseract-ocr/tesseract) ve [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0) kullanıyor. Dil verilerinin lisansı [depoda](src-tauri/ocr/LICENSE); paketler motorun ve bağımlılıklarının bildirimlerini de içerir.
 

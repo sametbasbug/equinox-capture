@@ -58,9 +58,9 @@ fieldset { border: 0; background: transparent; }
 .row h3 { margin: 0; font-size: 13px; font-weight: 700; line-height: 1.3; }
 .row p { margin-top: 2px; }
 .shortcut { flex-wrap: wrap; justify-content: flex-end; max-width: 244px; }
-#record { display: inline-flex; align-items: center; gap: 3px; min-width: 85px; justify-content: center; }
-#record kbd { background: transparent; border: 0; height: auto; padding-inline: 1px; min-width: auto; }
-#record[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+:is(#record,#record-fullscreen) { display: inline-flex; align-items: center; gap: 3px; min-width: 85px; justify-content: center; }
+:is(#record,#record-fullscreen) kbd { background: transparent; border: 0; height: auto; padding-inline: 1px; min-width: auto; }
+:is(#record,#record-fullscreen)[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .full { grid-column: 1/-1; }
 .row .notice { color: var(--danger); }
 .quality { display: flex; align-items: center; gap: 10px; }

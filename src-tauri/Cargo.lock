@@ -956,6 +956,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-global-shortcut",
  "tempfile",
+ "time",
  "windows-sys 0.61.2",
  "xcap",
 ]
@@ -1809,6 +1810,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

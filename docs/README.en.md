@@ -30,6 +30,8 @@ Drag inside the selection to move it, or drag the handles to resize it. The tool
 
 Open **Ayarlar…** from the tray or menu bar to record a single key or a combination (e.g. Numpad 5), copy immediately after selecting, choose the save folder and PNG/JPEG format, skip the save dialog, or set the OCR language. On Windows, Numpad 5 registers for both Num Lock states.
 
+You can restore the last selection when the display layout is unchanged, or include the mouse pointer. Set a separate **Save full screen** shortcut and choose a save folder to save the display under the pointer without opening the selector. The interface language (Turkish or English) is independent from the OCR language.
+
 ## Development
 
 Install [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/), Rust stable, and Node.js 24.

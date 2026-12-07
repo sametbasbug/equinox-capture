@@ -3,7 +3,9 @@
 mod preferences;
 #[cfg(windows)]
 mod windows_keypad;
-use preferences::{OcrLanguage, Preferences, SaveFormat, Settings};
+#[cfg(windows)]
+mod windows_cursor;
+use preferences::{InterfaceLanguage, OcrLanguage, Preferences, SaveFormat, Settings};
 
 use image::{ImageFormat, RgbaImage};
 #[cfg(target_os = "macos")]
@@ -93,6 +95,8 @@ struct FrameInfo {
     width: u32,
     height: u32,
     copy_on_select: bool,
+    interface_language: InterfaceLanguage,
+    selection_key: Option<String>,
 }
 
 const MAX_FRAME_PIXELS: u64 = 64_000_000;
@@ -105,6 +109,111 @@ fn validate_frame(image: &RgbaImage) -> Result<(), String> {
         return Err("Ekran boyutu desteklenmiyor.".into());
     }
     Ok(())
+}
+
+fn capture_pixels(source: &xcap::Monitor, prefs: &Preferences) -> Result<RgbaImage, String> {
+    #[cfg(target_os = "macos")]
+    { macos_capture::screenshot(source, prefs.include_cursor) }
+    #[cfg(not(target_os = "macos"))]
+    {
+        #[cfg(windows)]
+        if prefs.include_cursor {
+            return windows_cursor::capture(
+                source.x().map_err(|e| e.to_string())?,
+                source.y().map_err(|e| e.to_string())?,
+                source.width().map_err(|e| e.to_string())?,
+                source.height().map_err(|e| e.to_string())?,
+            ).ok_or("İmleçli ekran görüntüsü alınamadı.".into());
+        }
+        source.capture_image().map_err(|_| "Ekran görüntüsü alınamadı.".into())
+    }
+}
+
+fn monitor_key(source: &xcap::Monitor) -> Option<String> {
+    let mut layout: Vec<String> = xcap::Monitor::all().ok()?.iter().map(|monitor| {
+        Some(format!("{},{},{},{},{},{}", monitor.id().ok()?, monitor.x().ok()?,
+            monitor.y().ok()?, monitor.width().ok()?, monitor.height().ok()?, monitor.scale_factor().ok()?))
+    }).collect::<Option<_>>()?;
+    layout.sort_unstable();
+    Some(format!("{}:{}", source.id().ok()?, layout.join(";")))
+}
+
+fn encode_fullscreen(frame: RgbaImage, prefs: &Preferences) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    let image = image::DynamicImage::ImageRgba8(frame);
+    match prefs.save_format {
+        SaveFormat::Png => image.write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png),
+        SaveFormat::Jpeg => image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, prefs.jpeg_quality).encode_image(&image),
+    }.map_err(|_| "Görüntü oluşturulamadı.")?;
+    Ok(bytes)
+}
+
+fn save_fullscreen(app: AppHandle) {
+    let state = app.state::<Capture>();
+    if state.saving.load(Ordering::Acquire) || state.busy.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let state = app.state::<Capture>();
+        let _busy = SaveGuard(&state.busy);
+        let prefs = app.state::<Settings>().preferences();
+        let result = (|| -> Result<(), String> {
+            let directory = prefs.save_directory.as_deref().ok_or("Ayarlar’dan bir kayıt klasörü seç.")?;
+            if !directory.is_dir() { return Err("Kayıt klasörü bulunamadı. Ayarlar’dan yeniden seç.".into()); }
+            let window = app.get_webview_window("capture").ok_or("Yakalama penceresi bulunamadı.")?;
+            let source = capture_monitor(&window)?;
+            let frame = capture_pixels(&source, &prefs)?;
+            validate_frame(&frame)?;
+            let bytes = encode_fullscreen(frame, &prefs)?;
+            let now = time::OffsetDateTime::now_utc();
+            let name = format!("Capture {:04}-{:02}-{:02}_{:02}-{:02}-{:02} UTC",
+                now.year(), u8::from(now.month()), now.day(), now.hour(), now.minute(), now.second());
+            save_unique(directory, &name, prefs.save_format.extension(), &bytes)?;
+            Ok(())
+        })();
+        if let Err(message) = result {
+            show_error(&app, &message);
+        }
+    });
+}
+
+fn localize_native(language: InterfaceLanguage, message: &str) -> String {
+    if language == InterfaceLanguage::Turkish { return message.into(); }
+    match message {
+        "Ana ekran yakalanamadı." => "Could not capture the primary display.",
+        "Ana ekran bulunamadı." => "Could not find the primary display.",
+        "Yakalama penceresi bulunamadı." => "Could not find the capture window.",
+        "Ekran görüntüsü alınamadı." => "Could not capture the screen.",
+        "İmleçli ekran görüntüsü alınamadı." => "Could not capture the screen with the pointer.",
+        "Ekran görüntüsü gösterilemedi. Tekrar dene." => "Could not show the screenshot. Try again.",
+        "Ekran boyutu desteklenmiyor." => "This screen size is not supported.",
+        "Ekran listesi alınamadı." => "Could not get the display list.",
+        "Ekran listesi boş." => "The display list is empty.",
+        "Ekran listesi zamanında alınamadı." => "Timed out while reading the display list.",
+        "Seçili ekran artık mevcut değil." => "The selected display is no longer available.",
+        "macOS ekran görüntüsü veremedi." => "macOS could not capture the screen.",
+        "Piksel verisi okunamadı." => "Could not read the pixel data.",
+        "Ekran görüntüsü zamanında alınamadı." => "Timed out while capturing the screen.",
+        "Ekran Kaydı izni yok. Sistem Ayarları → Gizlilik ve Güvenlik → Ekran ve Sistem Sesi Kaydı bölümünden Equinox Capture’a izin ver." => "Allow Equinox Capture under System Settings → Privacy & Security → Screen & System Audio Recording.",
+        "Ayarlar’dan bir kayıt klasörü seç." => "Choose a save folder in Settings.",
+        "Kayıt klasörü bulunamadı. Ayarlar’dan yeniden seç." => "Save folder not found. Choose another folder in Settings.",
+        "Görüntü oluşturulamadı." => "Could not create the image.",
+        "Görüntü kaydedilemedi. Klasöre yazma iznini kontrol et." => "Could not save the image. Check the folder’s write permissions.",
+        "Görüntü için benzersiz bir dosya adı bulunamadı." => "Could not find an unused file name.",
+        other => other,
+    }.into()
+}
+
+fn show_error(app: &AppHandle, message: &str) {
+    let language = app.state::<Settings>().preferences().interface_language;
+    app.dialog().message(localize_native(language, message))
+        .title("Equinox Capture").show(|_| {});
+}
+
+fn clear_remembered_selection(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("capture") {
+        let _ = window.emit("clear-remembered-selection", ());
+    }
 }
 
 fn begin(app: AppHandle) {
@@ -127,6 +236,8 @@ fn begin(app: AppHandle) {
             let serial = s.serial.fetch_add(1, Ordering::AcqRel) + 1;
             let demo = cfg!(debug_assertions) && std::env::var_os("EQUINOX_CAPTURE_DEMO").is_some();
             diagnostic("capture started");
+            let prefs = app.state::<Settings>().preferences();
+            let mut selection_key = None;
             let image = if demo {
                 let bounds = window
                     .primary_monitor()
@@ -167,15 +278,14 @@ fn begin(app: AppHandle) {
                         .set_size(PhysicalSize::new(w, h))
                         .map_err(|e| e.to_string())?;
                 }
-                #[cfg(target_os = "macos")]
-                let frame = macos_capture::screenshot(&source)?;
-                #[cfg(not(target_os = "macos"))]
-                let frame = source.capture_image().map_err(|_| "Ekran görüntüsü alınamadı.")?;
-                frame
+                if prefs.remember_selection {
+                    selection_key = monitor_key(&source);
+                }
+                capture_pixels(&source, &prefs)?
             };
             validate_frame(&image)?;
             let (width, height) = image.dimensions();
-            let copy_on_select = app.try_state::<Settings>().is_some_and(|settings| settings.preferences().copy_on_select);
+
             *s.frame.lock().map_err(|e| e.to_string())? = Some(PendingFrame {
                 serial, rgba: Some(image.into_raw()), requested,
             });
@@ -183,7 +293,8 @@ fn begin(app: AppHandle) {
                 eprintln!("capture: frame ready after {} ms", requested.elapsed().as_millis());
             }
             window
-                .emit("capture-frame", FrameInfo { serial, width, height, copy_on_select })
+                .emit("capture-frame", FrameInfo { serial, width, height, copy_on_select: prefs.copy_on_select,
+                    interface_language: prefs.interface_language, selection_key })
                 .map_err(|e| e.to_string())
         })();
         if let Err(message) = result {
@@ -193,10 +304,7 @@ fn begin(app: AppHandle) {
                 *frame = None;
             }
             s.busy.store(false, Ordering::Release);
-            app.dialog()
-                .message(message)
-                .title("Equinox Capture")
-                .show(|_| {});
+            show_error(&app, &message);
         }
     });
 }
@@ -253,8 +361,7 @@ fn abort_capture(serial: u64, window: tauri::WebviewWindow, state: State<Capture
         let result = window.hide().map_err(|e| e.to_string());
         state.busy.store(false, Ordering::Release);
         result?;
-        window.app_handle().dialog().message("Ekran görüntüsü gösterilemedi. Tekrar dene.")
-            .title("Equinox Capture").show(|_| {});
+        show_error(window.app_handle(), "Ekran görüntüsü gösterilemedi. Tekrar dene.");
     }
     Ok(())
 }
@@ -434,7 +541,7 @@ async fn save_image(
     window.hide().map_err(|_| "Yakalama penceresi gizlenemedi.")?;
 
     let (tx, rx) = sync_channel(1);
-    let picker = app.dialog().file().set_title("Equinox Capture | Görüntüyü kaydet")
+    let picker = app.dialog().file().set_title(prefs.interface_language.label("Equinox Capture | Görüntüyü kaydet", "Equinox Capture | Save image"))
         .set_file_name(format!("{name}.{extension}")).add_filter(prefs.save_format.label(), &[extension]);
     let directory = prefs.save_directory;
     let picker = if let Some(folder) = directory.filter(|p| p.is_dir()) {
@@ -524,38 +631,40 @@ fn ensure_capture(window: &tauri::WebviewWindow) -> Result<(), String> {
     }
 }
 
-fn activate_capture_shortcut(app: &AppHandle) {
+fn activate_shortcut(app: &AppHandle, fullscreen: bool) {
     if !app.get_webview_window("settings").is_some_and(|window| window.is_focused().unwrap_or(false)) {
-        begin(app.clone());
+        if fullscreen { save_fullscreen(app.clone()); } else { begin(app.clone()); }
     }
 }
 
-fn register_primary_shortcut(app: &AppHandle, shortcut: Shortcut) -> Result<(), String> {
-    app.global_shortcut().on_shortcut(shortcut, |app, _, event| {
+fn register_primary_shortcut(app: &AppHandle, shortcut: Shortcut, fullscreen: bool) -> Result<(), String> {
+    app.global_shortcut().on_shortcut(shortcut, move |app, _, event| {
         if event.state() == ShortcutState::Pressed {
-            activate_capture_shortcut(app);
+            activate_shortcut(app, fullscreen);
         }
     }).map_err(|error| error.to_string())
 }
 
-fn register_capture_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), String> {
+fn register_shortcut(app: &AppHandle, shortcut: &str, fullscreen: bool) -> Result<(), String> {
     let key = shortcut.parse::<Shortcut>().map_err(|error| error.to_string())?;
     #[cfg(windows)]
-    windows_keypad::set_alias(app, &key, true)?;
-    if let Err(error) = register_primary_shortcut(app, key) {
+    windows_keypad::set_alias(app, &key, true, fullscreen)?;
+    if let Err(error) = register_primary_shortcut(app, key, fullscreen) {
         #[cfg(windows)]
-        let _ = windows_keypad::set_alias(app, &key, false);
+        let _ = windows_keypad::set_alias(app, &key, false, fullscreen);
         return Err(error);
     }
     Ok(())
 }
 
-fn unregister_capture_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), String> {
+fn unregister_shortcut(app: &AppHandle, shortcut: &str, fullscreen: bool) -> Result<(), String> {
+    #[cfg(not(windows))]
+    let _ = fullscreen;
     let key = shortcut.parse::<Shortcut>().map_err(|error| error.to_string())?;
     app.global_shortcut().unregister(key).map_err(|error| error.to_string())?;
     #[cfg(windows)]
-    if let Err(error) = windows_keypad::set_alias(app, &key, false) {
-        let _ = register_primary_shortcut(app, key);
+    if let Err(error) = windows_keypad::set_alias(app, &key, false, fullscreen) {
+        let _ = register_primary_shortcut(app, key, fullscreen);
         return Err(error);
     }
     Ok(())
@@ -574,6 +683,29 @@ fn disable_capture_animation(window: &tauri::WebviewWindow) {
             );
         }
     }
+}
+
+fn tray_menu(app: &AppHandle, language: InterfaceLanguage) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    MenuBuilder::new(app)
+        .text("capture-area", language.label("Alan yakala", "Capture area"))
+        .separator()
+        .text("settings", language.label("Ayarlar…", "Settings…"))
+        .text("quit", language.label("Çık", "Quit"))
+        .build()
+}
+
+fn refresh_language(app: &AppHandle, language: InterfaceLanguage) {
+    let app = app.clone();
+    let _ = app.clone().run_on_main_thread(move || {
+        if let Some(tray) = app.tray_by_id("capture-tray") {
+            if let Ok(menu) = tray_menu(&app, language) {
+                let _ = tray.set_menu(Some(menu));
+            }
+        }
+        if let Some(window) = app.get_webview_window("settings") {
+            let _ = window.set_title(language.label("Equinox Capture · Ayarlar", "Equinox Capture · Settings"));
+        }
+    });
 }
 
 fn main() {
@@ -621,13 +753,10 @@ fn main() {
             if let Some(window) = app.get_webview_window("capture") {
                 disable_capture_animation(&window);
             }
-            let menu = MenuBuilder::new(app)
-                .text("capture-area", "Alan yakala")
-                .separator()
-                .text("settings", "Ayarlar…")
-                .text("quit", "Çık")
-                .build()?;
-            let tray = TrayIconBuilder::new().menu(&menu);
+            app.manage(Settings::start(app.handle()));
+            let language = app.state::<Settings>().preferences().interface_language;
+            let menu = tray_menu(app.handle(), language)?;
+            let tray = TrayIconBuilder::with_id("capture-tray").menu(&menu);
             #[cfg(windows)]
             let tray = tray.show_menu_on_left_click(false).on_tray_icon_event(|tray, event| {
                 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
@@ -651,7 +780,7 @@ fn main() {
                     _ => {}
                 })
                 .build(app)?;
-            app.manage(Settings::start(app.handle()));
+            refresh_language(app.handle(), language);
             if let Some(window) = app.get_webview_window("settings") {
                 let settings = window.clone();
                 window.on_window_event(move |event| {
@@ -677,4 +806,22 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("Equinox Capture could not start");
+}
+
+#[cfg(test)]
+mod fullscreen_tests {
+    use super::*;
+
+    #[test]
+    fn full_screen_encoder_respects_file_type_and_dimensions() {
+        for save_format in [SaveFormat::Png, SaveFormat::Jpeg] {
+            let prefs = Preferences { save_format, jpeg_quality: 77, ..Preferences::default() };
+            let rgba = RgbaImage::from_pixel(29, 17, image::Rgba([30, 90, 170, 255]));
+            let bytes = encode_fullscreen(rgba, &prefs).unwrap();
+            let expected = if save_format == SaveFormat::Png { ImageFormat::Png } else { ImageFormat::Jpeg };
+            assert_eq!(image::guess_format(&bytes).unwrap(), expected);
+            let decoded = image::load_from_memory(&bytes).unwrap();
+            assert_eq!((decoded.width(), decoded.height()), (29, 17));
+        }
+    }
 }

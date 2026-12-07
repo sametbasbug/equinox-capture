@@ -103,6 +103,18 @@ jobs:
             throw "Portable OCR test failed (2: language files, 3: recognition failed, 4: text mismatch): $($app.ExitCode)"
           }
           Write-Host 'The portable executable recognized bilingual text from a Unicode install path.'
+      - name: Verify native keypad registration and preference storage
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          $exe = Join-Path (Resolve-Path 'windows-preview/portable') 'equinox-capture.exe'
+          $app = Start-Process -FilePath $exe -ArgumentList '--test-capture-preferences' -PassThru -WindowStyle Hidden
+          if (-not $app.WaitForExit(30000)) {
+            $app.Kill()
+            throw 'The preferences smoke test timed out.'
+          }
+          if ($app.ExitCode -ne 0) { throw "The preferences smoke test failed: $($app.ExitCode)" }
+          Write-Host 'Windows accepted unmodified Numpad 5; preferences round-tripped and quick save did not overwrite a file.'
       - name: Verify NSIS install, bundled OCR, and uninstall
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh

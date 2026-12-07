@@ -38,6 +38,9 @@ let tool:Tool='cursor',draft:Mark|null=null,marks:Mark[]=[], redo:Mark[]=[];
 let ready=false, working=false, notification=0;
 let editing:HTMLInputElement|null=null;
 let drawId=0;
+type CaptureOptions = {copyOnSelect:boolean; saveFormat:'png'|'jpeg'; jpegQuality:number};
+const defaultOptions:CaptureOptions={copyOnSelect:false,saveFormat:'png',jpegQuality:90};
+let options={...defaultOptions};
 
 function imagePoint(e:PointerEvent) {
  const view = frame.getBoundingClientRect();
@@ -161,7 +164,9 @@ function finish(e:PointerEvent) {
   const a=draft.points[0],b=draft.points.at(-1)!;if(draft.points.length>2||Math.hypot(a.x-b.x,a.y-b.y)>2)add(draft);
  }
  if(anchor&&active&&(active.w<5||active.h<5))active=null;
+ const autoCopy=!!(e.type==='pointerup'&&anchor&&active&&(options.copyOnSelect||e.ctrlKey||e.metaKey));
  anchor=move=draft=resize=null;refresh();
+ if(autoCopy)void output('copy');
 }
 hit.addEventListener('pointerup',finish);hit.addEventListener('pointercancel',finish);
 function reset() {active=null;anchor=move=draft=resize=null;marks=[];redo=[];tool='cursor';refresh();}
@@ -169,13 +174,13 @@ async function dismiss(){
  if(working)return;reset();
  if(native) {ready=false;frame.removeAttribute('src');context.clearRect(0,0,width,height);await invoke('dismiss');}
 }
-async function makePng(raw:boolean){
+async function makeImage(raw:boolean,jpeg=false,quality=90){
  const r=pixelBounds(active!,width,height), canvas=document.createElement('canvas');
  canvas.width=r.w;canvas.height=r.h;
  const c=canvas.getContext('2d')!;
  c.drawImage(frame,r.x,r.y,r.w,r.h,0,0,r.w,r.h);
  if(!raw){c.translate(-r.x,-r.y);for(const m of marks)renderMark(c,m,frame);}
- return new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('PNG oluşturulamadı.')),'image/png'));
+ return new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Görüntü oluşturulamadı.')),jpeg?'image/jpeg':'image/png',quality/100));
 }
 async function output(action:string) {
  if(!active||working)return;working=true;
@@ -184,13 +189,17 @@ async function output(action:string) {
  if(action==='ocr')say('Metin okunuyor…',true);
  let done=false;
  try{
-   const blob=await makePng(action==='ocr');
+   const current=action==='save'&&native?await invoke<CaptureOptions>('capture_options'):options;
+   const jpeg=action==='save'&&current.saveFormat==='jpeg';
+   const blob=await makeImage(action==='ocr',jpeg,current.jpegQuality);
    if(native){
-     const note=await invoke<string>('export_png',new Uint8Array(await blob.arrayBuffer()),{headers:{'x-capture-action':action}});
+     const now=new Date();
+     const timestamp=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,19).replace('T','_').replaceAll(':','-');
+     const note=await invoke<string>('export_png',new Uint8Array(await blob.arrayBuffer()),{headers:{'x-capture-action':action,'x-capture-timestamp':timestamp}});
      done=!!note&&action!=='ocr';say(note);
    } else if(action==='save'){
      const url=URL.createObjectURL(blob), link=document.createElement('a');
-     link.href=url;link.download='Equinox Capture.png';link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);say('PNG indirildi');
+     link.href=url;link.download='Equinox Capture.'+(jpeg?'jpg':'png');link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);say('Görüntü indirildi');
    } else if(action==='copy'&&navigator.clipboard?.write){
      await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);say('Görüntü panoya kopyalandı');
    } else say('Bu işlem masaüstü uygulamasında kullanılabilir.');
@@ -212,6 +221,9 @@ window.addEventListener('keydown',e=>{
  const mod=e.metaKey||e.ctrlKey;
  const key=e.key.toLowerCase();
  const id=mod?({c:'copy',s:'save',z:e.shiftKey?'redo':'undo',y:'redo'} as Record<string,string>)[key]:e.key==='Enter'?'copy':undefined;
+ if(mod&&key==='a'&&ready&&!working&&!anchor&&!move&&!resize){
+  e.preventDefault(); active={x:0,y:0,w:width,h:height}; refresh(); return;
+ }
  if(id&&active){e.preventDefault();action(id);}
 });
 window.addEventListener('resize',refresh);
@@ -222,7 +234,8 @@ async function loadImage(url:string) {
 if(native){
  void listen<number>('capture-frame',async ({payload:serial})=>{
   try{
-    const bytes=await invoke<ArrayBuffer>('get_frame',{serial});
+    const [bytes,prefs]=await Promise.all([invoke<ArrayBuffer>('get_frame',{serial}),invoke<CaptureOptions>('capture_options').catch(()=>defaultOptions)]);
+    options=prefs;
     const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
     try{await loadImage(url);await invoke('show_capture',{serial});}
     finally{URL.revokeObjectURL(url);}

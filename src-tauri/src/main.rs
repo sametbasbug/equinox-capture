@@ -1,7 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod preferences;
-use preferences::{OcrLanguage, Settings};
+use preferences::{OcrLanguage, Preferences, SaveFormat, Settings};
 
 use image::{DynamicImage, ImageFormat, RgbaImage};
 #[cfg(target_os = "macos")]
@@ -322,10 +322,53 @@ impl Drop for SaveGuard<'_> {
     }
 }
 
-async fn save_png(
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CaptureOptions {
+    copy_on_select: bool,
+    save_format: SaveFormat,
+    jpeg_quality: u8,
+}
+
+#[tauri::command]
+async fn capture_options(window: tauri::WebviewWindow) -> Result<CaptureOptions, String> {
+    ensure_capture(&window)?;
+    let prefs = window.state::<Settings>().preferences();
+    Ok(CaptureOptions {
+        copy_on_select: prefs.copy_on_select,
+        save_format: prefs.save_format,
+        jpeg_quality: prefs.jpeg_quality,
+    })
+}
+
+fn save_unique(directory: &std::path::Path, name: &str, extension: &str, bytes: &[u8]) -> Result<String, String> {
+    if !directory.is_dir() {
+        return Err("Kayıt klasörü bulunamadı. Ayarlar’dan yeniden seç.".into());
+    }
+    let error = |_| "Görüntü kaydedilemedi. Klasöre yazma iznini kontrol et.".to_string();
+    let mut output = tempfile::NamedTempFile::new_in(directory).map_err(error)?;
+    output.write_all(bytes).map_err(error)?;
+    for suffix in 0..100 {
+        let file = if suffix == 0 {
+            format!("{name}.{extension}")
+        } else {
+            format!("{name}-{suffix}.{extension}")
+        };
+        match output.persist_noclobber(directory.join(file)) {
+            Ok(_) => return Ok("Görüntü kaydedildi".into()),
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => output = e.file,
+            Err(e) => return Err(error(e.error)),
+        }
+    }
+    Err("Görüntü için benzersiz bir dosya adı bulunamadı.".into())
+}
+
+async fn save_image(
     app: AppHandle,
     window: tauri::WebviewWindow,
-    png: Vec<u8>,
+    bytes: Vec<u8>,
+    prefs: Preferences,
+    name: String,
 ) -> Result<String, String> {
     let state = app.state::<Capture>();
     if state.saving.swap(true, Ordering::AcqRel) {
@@ -333,15 +376,22 @@ async fn save_png(
     }
     let _saving = SaveGuard(&state.saving);
 
+    let extension = prefs.save_format.extension();
+    if prefs.quick_save {
+        let directory = prefs.save_directory.ok_or("Ayarlar’dan bir kayıt klasörü seç.")?;
+        return tauri::async_runtime::spawn_blocking(move || save_unique(&directory, &name, extension, &bytes))
+            .await.map_err(|_| "Kaydetme işlemi tamamlanamadı.".to_string())?;
+    }
+
     // A standalone Windows picker must never be obscured by the frozen always-on-top overlay.
     // Its selection and editor state stay alive in the hidden webview.
     #[cfg(target_os = "windows")]
     window.hide().map_err(|_| "Yakalama penceresi gizlenemedi.")?;
 
     let (tx, rx) = sync_channel(1);
-    let picker = app.dialog().file().set_title("Equinox Capture | PNG kaydet")
-        .set_file_name("Equinox Capture.png").add_filter("PNG", &["png"]);
-    let directory = app.state::<Settings>().preferences().save_directory;
+    let picker = app.dialog().file().set_title("Equinox Capture | Görüntüyü kaydet")
+        .set_file_name(format!("{name}.{extension}")).add_filter(prefs.save_format.label(), &[extension]);
+    let directory = prefs.save_directory;
     let picker = if let Some(folder) = directory.filter(|p| p.is_dir()) {
         picker.set_directory(folder)
     } else {
@@ -356,7 +406,7 @@ async fn save_png(
             return Ok(String::new());
         };
         let path = file.into_path().map_err(|_| "Dosya yolu geçersiz.")?;
-        std::fs::write(path, png).map_err(|_| "Görüntü kaydedilemedi.")?;
+        std::fs::write(path, bytes).map_err(|_| "Görüntü kaydedilemedi.")?;
         Ok("Görüntü kaydedildi".into())
     }).await.map_err(|_| "Kaydetme işlemi tamamlanamadı.".to_string()).and_then(|output| output);
 
@@ -377,16 +427,18 @@ async fn export_png(app: AppHandle, window: tauri::WebviewWindow, request: Reque
         .and_then(|v| v.to_str().ok())
         .ok_or("İşlem belirtilmedi.")?
         .to_string();
+    let prefs = app.state::<Settings>().preferences();
+    let is_jpeg = action == "save" && prefs.save_format == SaveFormat::Jpeg;
+    let header: &[u8] = if is_jpeg { b"\xff\xd8\xff" } else { b"\x89PNG\r\n\x1a\n" };
     let png = match request.body() {
-        InvokeBody::Raw(bytes)
-            if bytes.len() <= MAX_PNG && bytes.starts_with(b"\x89PNG\r\n\x1a\n") =>
-        {
-            bytes.clone()
-        }
+        InvokeBody::Raw(bytes) if bytes.len() <= MAX_PNG && bytes.starts_with(header) => bytes.clone(),
         _ => return Err("Görüntü geçersiz veya çok büyük.".into()),
     };
     if action == "save" {
-        return save_png(app, window, png).await;
+        let time = request.headers().get("x-capture-timestamp").and_then(|v| v.to_str().ok())
+            .filter(|value| value.len() == 19 && value.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'-' | b'_')));
+        let name = time.map_or_else(|| "Equinox Capture".into(), |time| format!("Capture {time}"));
+        return save_image(app, window, png, prefs, name).await;
     }
     tauri::async_runtime::spawn_blocking(move || match action.as_str() {
         "copy" => {
@@ -429,7 +481,9 @@ fn ensure_capture(window: &tauri::WebviewWindow) -> Result<(), String> {
 
 fn register_capture_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), String> {
     app.global_shortcut().on_shortcut(shortcut, |app, _, event| {
-        if event.state() == ShortcutState::Pressed {
+        if event.state() == ShortcutState::Pressed
+            && !app.get_webview_window("settings").is_some_and(|window| window.is_focused().unwrap_or(false))
+        {
             begin(app.clone());
         }
     }).map_err(|error| error.to_string())
@@ -458,6 +512,14 @@ fn main() {
                     Err(_) => std::process::exit(3),
                     Ok(_) => std::process::exit(4),
                 }
+            }
+            #[cfg(all(windows, debug_assertions))]
+            if std::env::args_os().nth(1).is_some_and(|arg| arg == "--test-capture-preferences") {
+                if let Err(error) = preferences::verify_windows_preview(app.handle()) {
+                    eprintln!("{error}");
+                    std::process::exit(6);
+                }
+                std::process::exit(0);
             }
             #[cfg(target_os = "macos")]
             {
@@ -507,6 +569,7 @@ fn main() {
             show_capture,
             dismiss,
             export_png,
+            capture_options,
             preferences::get_preferences,
             preferences::save_preferences,
             preferences::choose_save_directory

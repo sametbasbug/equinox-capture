@@ -22,7 +22,8 @@ concurrency:
 jobs:
   analyze:
     name: CodeQL (${{ matrix.language }})
-    runs-on: ubuntu-latest
+    # Scan Rust with a supported Windows dependency graph, not Linux-only GTK libraries.
+    runs-on: ${{ matrix.language == 'rust' && 'windows-2025' || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: read
@@ -40,6 +41,8 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: none
+          dependency-caching: ${{ matrix.language == 'rust' }}
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
+          wait-for-processing: false
           category: '/language:${{ matrix.language }}'

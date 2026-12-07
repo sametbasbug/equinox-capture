@@ -1,5 +1,8 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod preferences;
+use preferences::{OcrLanguage, Settings};
+
 use image::{DynamicImage, ImageFormat, RgbaImage};
 #[cfg(target_os = "macos")]
 mod macos_capture;
@@ -25,7 +28,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 const MAX_PNG: usize = 48 * 1024 * 1024;
-const SHORTCUT: &str = "CommandOrControl+Shift+2";
+
 
 fn diagnostic(stage: &str) {
     if cfg!(debug_assertions) {
@@ -170,7 +173,8 @@ fn begin(app: AppHandle) {
 }
 
 #[tauri::command]
-fn ready(app: AppHandle, state: State<Capture>) {
+fn ready(app: AppHandle, window: tauri::WebviewWindow, state: State<Capture>) {
+    if window.label() != "capture" { return; }
     diagnostic("webview ready");
     if !state.ready.swap(true, Ordering::AcqRel)
         && cfg!(debug_assertions)
@@ -181,7 +185,8 @@ fn ready(app: AppHandle, state: State<Capture>) {
     }
 }
 #[tauri::command]
-fn get_frame(serial: u64, state: State<Capture>) -> Result<Response, String> {
+fn get_frame(serial: u64, window: tauri::WebviewWindow, state: State<Capture>) -> Result<Response, String> {
+    ensure_capture(&window)?;
     diagnostic("frame requested");
     let lock = state.frame.lock().map_err(|e| e.to_string())?;
     lock.as_ref()
@@ -195,6 +200,7 @@ fn show_capture(
     window: tauri::WebviewWindow,
     state: State<Capture>,
 ) -> Result<(), String> {
+    ensure_capture(&window)?;
     let valid = state
         .frame
         .lock()
@@ -212,6 +218,7 @@ fn show_capture(
 }
 #[tauri::command]
 fn dismiss(window: tauri::WebviewWindow, state: State<Capture>) -> Result<(), String> {
+    ensure_capture(&window)?;
     *state.frame.lock().map_err(|e| e.to_string())? = None;
     window.hide().map_err(|e| e.to_string())
 }
@@ -252,14 +259,14 @@ fn ocr_paths(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
     bundled
 }
 
-fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>) -> Result<String, String> {
+fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>, language: OcrLanguage) -> Result<String, String> {
     let mut process = Command::new(bin);
     process
         // The Windows CLI uses narrow file APIs for its language models.
         // Set the Unicode directory through Rust, then pass only an ASCII relative path.
         .current_dir(data)
         .args(["stdin", "stdout", "--tessdata-dir", "."])
-        .args(["-l", "tur+eng", "--psm", "11"])
+        .args(["-l", language.tesseract(), "--psm", "11"])
         .env("OMP_THREAD_LIMIT", "2")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -293,7 +300,8 @@ fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>) -> Result<String, S
 fn recognize(app: AppHandle, png: Vec<u8>) -> Result<String, String> {
     let (bin, data) =
         ocr_paths(&app).ok_or("Türkçe ve İngilizce OCR motoru bu kurulumda hazır değil.")?;
-    let content = recognize_text(bin, data, png)?;
+    let language = app.state::<Settings>().preferences().ocr_language;
+    let content = recognize_text(bin, data, png, language)?;
     if cfg!(debug_assertions) && std::env::var_os("EQUINOX_CAPTURE_DEMO").is_some() {
         return Ok(format!(
             "Deneme: {} karakter okundu; pano değiştirilmedi.",
@@ -333,6 +341,12 @@ async fn save_png(
     let (tx, rx) = sync_channel(1);
     let picker = app.dialog().file().set_title("Equinox Capture | PNG kaydet")
         .set_file_name("Equinox Capture.png").add_filter("PNG", &["png"]);
+    let directory = app.state::<Settings>().preferences().save_directory;
+    let picker = if let Some(folder) = directory.filter(|p| p.is_dir()) {
+        picker.set_directory(folder)
+    } else {
+        picker
+    };
     #[cfg(not(target_os = "windows"))]
     let picker = picker.set_parent(&window);
     picker.save_file(move |file| { let _ = tx.try_send(file); });
@@ -356,6 +370,7 @@ async fn save_png(
 
 #[tauri::command]
 async fn export_png(app: AppHandle, window: tauri::WebviewWindow, request: Request<'_>) -> Result<String, String> {
+    ensure_capture(&window)?;
     let action = request
         .headers()
         .get("x-capture-action")
@@ -404,6 +419,22 @@ async fn export_png(app: AppHandle, window: tauri::WebviewWindow, request: Reque
     .map_err(|_| "İşlem tamamlanamadı.".to_string())?
 }
 
+fn ensure_capture(window: &tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() == "capture" {
+        Ok(())
+    } else {
+        Err("Bu işlem yalnızca yakalama penceresinde kullanılabilir.".into())
+    }
+}
+
+fn register_capture_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), String> {
+    app.global_shortcut().on_shortcut(shortcut, |app, _, event| {
+        if event.state() == ShortcutState::Pressed {
+            begin(app.clone());
+        }
+    }).map_err(|error| error.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Capture::default())
@@ -417,7 +448,7 @@ fn main() {
                 let result = bundled_ocr_paths(app.handle())
                     .ok_or_else(|| "Packaged resources not found.".to_string())
                     .and_then(|(bin, data)| {
-                        recognize_text(bin, data, include_bytes!("../fixtures/ocr-demo.png").to_vec())
+                        recognize_text(bin, data, include_bytes!("../fixtures/ocr-demo.png").to_vec(), OcrLanguage::Both)
                     });
                 match result {
                     Ok(text) if text.contains("English: Capture the moment.") && text.contains("Sağlıklı") => {
@@ -440,6 +471,7 @@ fn main() {
             let menu = MenuBuilder::new(app)
                 .text("capture-area", "Alan yakala")
                 .separator()
+                .text("settings", "Ayarlar…")
                 .text("quit", "Çık")
                 .build()?;
             let _tray = TrayIconBuilder::new()
@@ -448,19 +480,24 @@ fn main() {
                 .tooltip("Equinox Capture")
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "capture-area" => begin(app.clone()),
+                    "settings" => {
+                        if let Some(window) = app.get_webview_window("settings") {
+                            let _ = window.show().and_then(|_| window.set_focus());
+                        }
+                    }
                     "quit" => app.exit(0),
                     _ => {}
                 })
                 .build(app)?;
-            if let Err(error) = app
-                .global_shortcut()
-                .on_shortcut(SHORTCUT, |app, _, event| {
-                    if event.state() == ShortcutState::Pressed {
-                        begin(app.clone());
+            app.manage(Settings::start(app.handle()));
+            if let Some(window) = app.get_webview_window("settings") {
+                let settings = window.clone();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        let _ = settings.hide();
                     }
-                })
-            {
-                eprintln!("Global shortcut unavailable; use the tray menu: {error}");
+                });
             }
             Ok(())
         })
@@ -469,7 +506,10 @@ fn main() {
             get_frame,
             show_capture,
             dismiss,
-            export_png
+            export_png,
+            preferences::get_preferences,
+            preferences::save_preferences,
+            preferences::choose_save_directory
         ])
         .run(tauri::generate_context!())
         .expect("Equinox Capture could not start");

@@ -23,6 +23,8 @@ Bir alan seç, gerekiyorsa işaretle, sonra panoya kopyala ya da PNG olarak kayd
 
 Bu bir geliştirme önizlemesi. Test paketleri imzasızdır; test edilen makineler dışında, özellikle farklı DPI’lı ekranlarda ve ARM64 Windows’ta, uyumluluk henüz doğrulanmadı.
 
+Menü çubuğundaki veya sistem tepsisindeki **Ayarlar…** menüsünden yakalama tuşunu, PNG kayıt klasörünü ve OCR dilini seçebilirsin.
+
 ## Kullanım
 
 | İşlem | Kısayol veya düğme |

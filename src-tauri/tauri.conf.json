@@ -22,6 +22,17 @@
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "shadow": false
+      },
+      {
+        "label": "settings",
+        "title": "Equinox Capture · Ayarlar",
+        "url": "settings.html",
+        "width": 540,
+        "height": 520,
+        "minWidth": 380,
+        "minHeight": 408,
+        "center": true,
+        "visible": false
       }
     ],
     "security": {

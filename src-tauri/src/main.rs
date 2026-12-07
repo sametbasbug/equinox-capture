@@ -694,6 +694,66 @@ fn tray_menu(app: &AppHandle, language: InterfaceLanguage) -> tauri::Result<taur
         .build()
 }
 
+fn settings_title(language: InterfaceLanguage) -> &'static str {
+    language.label("Equinox Capture · Ayarlar", "Equinox Capture · Settings")
+}
+
+fn settings_window(app: &AppHandle, language: InterfaceLanguage) -> tauri::Result<tauri::WebviewWindow> {
+    if let Some(window) = app.get_webview_window("settings") {
+        return Ok(window);
+    }
+    let config = app.config().app.windows.iter().find(|window| window.label == "settings")
+        .expect("Capture settings window configuration is missing");
+    tauri::WebviewWindowBuilder::from_config(app, config)?
+        .title(settings_title(language))
+        .visible(true)
+        .build()
+}
+
+fn open_settings(app: &AppHandle) {
+    static OPENING: AtomicBool = AtomicBool::new(false);
+    if OPENING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
+    // WebView2 window creation must not block the tray event handler on Windows.
+    std::thread::spawn(move || {
+        let _opening = SaveGuard(&OPENING);
+        let language = app.state::<Settings>().preferences().interface_language;
+        let result = settings_window(&app, language).and_then(|window| window.set_focus());
+        if let Err(error) = result {
+            eprintln!("Could not open Capture settings: {error}");
+            app.dialog().message(language.label("Ayarlar açılamadı. Tekrar dene.", "Could not open Settings. Try again."))
+                .title("Equinox Capture").show(|_| {});
+        }
+    });
+}
+
+#[cfg(debug_assertions)]
+fn verify_settings_lifecycle(app: &AppHandle) -> Result<(), String> {
+    if app.get_webview_window("settings").is_some() {
+        return Err("Settings started with the app.".into());
+    }
+    for language in [InterfaceLanguage::English, InterfaceLanguage::Turkish] {
+        let window = settings_window(app, language).map_err(|error| error.to_string())?;
+        let reused = settings_window(app, language).map_err(|error| error.to_string())?;
+        if reused.title().map_err(|error| error.to_string())? != settings_title(language)
+            || !reused.is_visible().map_err(|error| error.to_string())? {
+            return Err("Settings did not open with the expected title.".into());
+        }
+        window.close().map_err(|error| error.to_string())?;
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        while app.get_webview_window("settings").is_some() {
+            if Instant::now() >= deadline { return Err("Settings was hidden instead of closed.".into()); }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        if app.get_webview_window("capture").is_none() {
+            return Err("Closing Settings also closed Capture.".into());
+        }
+    }
+    Ok(())
+}
+
 fn refresh_language(app: &AppHandle, language: InterfaceLanguage) {
     let app = app.clone();
     let _ = app.clone().run_on_main_thread(move || {
@@ -703,7 +763,7 @@ fn refresh_language(app: &AppHandle, language: InterfaceLanguage) {
             }
         }
         if let Some(window) = app.get_webview_window("settings") {
-            let _ = window.set_title(language.label("Equinox Capture · Ayarlar", "Equinox Capture · Settings"));
+            let _ = window.set_title(settings_title(language));
         }
     });
 }
@@ -749,6 +809,18 @@ fn main() {
                     "screen recording permission missing"
                 });
             }
+            #[cfg(debug_assertions)]
+            if std::env::args_os().nth(1).is_some_and(|arg| arg == "--test-settings-window") {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    if let Err(error) = verify_settings_lifecycle(&handle) {
+                        eprintln!("{error}");
+                        std::process::exit(7);
+                    }
+                    std::process::exit(0);
+                });
+                return Ok(());
+            }
             #[cfg(windows)]
             if let Some(window) = app.get_webview_window("capture") {
                 disable_capture_animation(&window);
@@ -771,25 +843,11 @@ fn main() {
                 .tooltip("Equinox Capture")
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "capture-area" => begin(app.clone()),
-                    "settings" => {
-                        if let Some(window) = app.get_webview_window("settings") {
-                            let _ = window.show().and_then(|_| window.set_focus());
-                        }
-                    }
+                    "settings" => open_settings(app),
                     "quit" => app.exit(0),
                     _ => {}
                 })
                 .build(app)?;
-            refresh_language(app.handle(), language);
-            if let Some(window) = app.get_webview_window("settings") {
-                let settings = window.clone();
-                window.on_window_event(move |event| {
-                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
-                        let _ = settings.hide();
-                    }
-                });
-            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -83,6 +83,8 @@ jobs:
           codesign --verify --deep --strict "$scoped"
           /usr/bin/env -i HOME="$HOME" PATH=/usr/bin:/bin LANG=en_US.UTF-8 \
             "$scoped/Contents/MacOS/equinox-capture" --test-bundled-ocr
+          /usr/bin/env -i HOME="$HOME" PATH=/usr/bin:/bin LANG=en_US.UTF-8 \
+            "$scoped/Contents/MacOS/equinox-capture" --test-settings-window
           mkdir -p macos-preview
           archive='equinox-capture-macos-${{ matrix.arch }}-preview.zip'
           ditto -c -k --keepParent "$scoped" "macos-preview/$archive"

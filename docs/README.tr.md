@@ -32,9 +32,11 @@ curl -fsS https://capture.sametbasbug.dev/install/install-equinox-capture.sh | /
 irm https://capture.sametbasbug.dev/install/install-equinox-capture.ps1 | iex
 ```
 
+PowerShell doğrulanmış ZIP paketini kullanıcı profiline doğrudan kurar; setup çalıştırmaz. Eski setup sürümünü kullanıyorsan geçişten önce kapatıp **Ayarlar → Uygulamalar** bölümünden eski kurulumu kaldır. Tercihlerin ve OCR dillerin için uygulama verilerini silme. Yeni kurulumu daha sonra uygulamadan çıktıktan sonra **Ayarlar → Uygulamalar → Yüklü uygulamalar → Equinox Capture** üzerinden kaldırabilirsin.
+
 Kurulum komutu platformuna uygun paketi indirir ve imzalı manifest ile SHA-256 değerini doğrular. Çalıştırmadan önce [kurulum betiklerinin kaynağına](../scripts/)distribution/) bakabilirsin.
 
-**Güncelleme:** 0.2.0 ve sonrasında **Ayarlar → Güncelleme** bölümünü kullan. Güncelleme tam paketi indirir; ara sürümleri kurman gerekmez. Daha eski sürümlerde Capture’ı kapatıp kurulum komutunu yeniden çalıştır. Ayarların ve OCR dil paketlerin korunur.
+**Güncelleme:** 0.2.2 ve sonrasında **Ayarlar → Güncelleme** bölümünü kullan. Güncelleme tam paketi indirir; ara sürümleri kurman gerekmez. Daha eski sürümlerde Capture’ı kapatıp kurulum komutunu yeniden çalıştır. Ayarların ve OCR dil paketlerin korunur.
 
 [GitHub Releases](https://github.com/sametbasbug/equinox-capture/releases) yalnızca kaynak kod arşivlerini içerir. Uygulamayı kurmak için yukarıdaki komutu kullan.
 

@@ -2,7 +2,7 @@ import { createPublicKey } from 'node:crypto';
 import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assetKey, manifestKey, armManifestKey, TARGETS, ARM_TARGET, RELEASE_TARGETS, SHA, MAX_MANIFEST, MAX_PACKAGE, LIVE, ARM_LIVE, installerKeys, packageNames,
+import { zipAssetKey, zipManifestKey, ARM_TARGET, RELEASE_TARGETS, SHA, MAX_MANIFEST, MAX_PACKAGE, ZIP_LIVE, installerKeys, packageNames,
   signedManifest, readManifest, fileFingerprint } from './protocol.mjs';
 import { createStore, ORIGIN } from './store.mjs';
 import { prune, BUDGET } from './retention.mjs';
@@ -21,9 +21,8 @@ if (!signingPublicKey.equals(createPublicKey(key).export({ type: 'spki', format:
 
 const version = JSON.parse(await readFile(new URL('../../src-tauri/tauri.conf.json', import.meta.url), 'utf8')).version;
 const store = createStore();
-const [current, armCurrent] = await Promise.all([LIVE, ARM_LIVE].map(name => store.get(name, MAX_MANIFEST, true)));
-if (current) readManifest(current.body, key);
-if (armCurrent) readManifest(armCurrent.body, key, 'arm64');
+const current = await store.get(ZIP_LIVE, MAX_MANIFEST, true);
+if (current) readManifest(current.body, key, 'zip');
 const names = packageNames(version);
 const files = {};
 const assets = {};
@@ -37,7 +36,7 @@ await Promise.all(RELEASE_TARGETS.map(async target => {
 }));
 const storage = await prune(store, key);
 const existing = new Set((await store.listSnapshots()).map(x => x.Key));
-const projected = RELEASE_TARGETS.reduce((n, t) => n + (existing.has(assetKey(sha, t)) ? 0 : assets[t].bytes), storage.bytes) + 2 * MAX_MANIFEST;
+const projected = RELEASE_TARGETS.reduce((n, t) => n + (existing.has(zipAssetKey(sha, t)) ? 0 : assets[t].bytes), storage.bytes) + MAX_MANIFEST;
 if (projected > BUDGET) throw Error('Capture R2 1 GiB budget reached; run retention before publishing.');
 
 const work = await mkdtemp(join(tmpdir(), 'capture-publish-'));
@@ -48,23 +47,23 @@ async function allVerified(writes) {
   if (failed) throw failed.reason;
 }
 try {
-  const body = signedManifest({ sha, version, assets: Object.fromEntries(TARGETS.map(target => [target, assets[target]])) }, privateKey, key);
-  const manifest = join(work, 'capture.txt');
-  await writeFile(manifest, body, { mode: 0o600 });
-  const arm = join(work, 'capture-arm64.txt');
-  await writeFile(arm, signedManifest({ sha, version, assets: { [ARM_TARGET]: assets[ARM_TARGET] } }, privateKey, key, 'arm64'), { mode: 0o600 });
-  // Immutable uploads are independent, and all must be read back before either live write.
+  const manifest = join(work, 'capture-zip.txt');
+  await writeFile(manifest, signedManifest({ sha, version, assets }, privateKey, key, 'zip'), { mode: 0o600 });
   await allVerified([
-    ...RELEASE_TARGETS.map(target => store.put(assetKey(sha, target), files[target],
-      { immutable: true, cache, type: target.startsWith('win32-') ? 'application/octet-stream' : 'application/zip' })),
-    store.put(manifestKey(sha), manifest, { immutable: true, cache, type: 'text/plain; charset=utf-8' }),
-    store.put(armManifestKey(sha), arm, { immutable: true, cache, type: 'text/plain; charset=utf-8' }),
+    ...RELEASE_TARGETS.map(target => store.put(zipAssetKey(sha, target), files[target],
+      { immutable: true, cache, type: 'application/zip' })),
+    store.put(zipManifestKey(sha), manifest, { immutable: true, cache, type: 'text/plain; charset=utf-8' }),
   ]);
+  // Leave old selectors untouched: older apps interpret Windows assets as executables.
+  // The new bootstraps are installed only after the ZIP selector is available.
+  await store.put(ZIP_LIVE, manifest, { expected: current?.etag ?? null, cache: 'no-store', type: 'text/plain; charset=utf-8' });
+  const windowsInstallCore = await readFile(new URL('./windows-install-core.ps1', import.meta.url), 'utf8');
   const jwk = createPublicKey(key).export({ format: 'jwk' });
   await allVerified(installerKeys.map(async object => {
     const basename = object.split('/').at(-1);
     const template = await readFile(new URL('./' + basename + '.in', import.meta.url), 'utf8');
     const script = template.replaceAll('@ORIGIN@', ORIGIN)
+      .replace('@WINDOWS_INSTALL_CORE@', () => windowsInstallCore)
       .replace('@PUBLIC_PEM@', key.toString().trim())
       .replace('@RSA_MODULUS@', Buffer.from(jwk.n, 'base64url').toString('base64'))
       .replace('@RSA_EXPONENT@', Buffer.from(jwk.e, 'base64url').toString('base64'));
@@ -73,12 +72,5 @@ try {
     const old = await store.get(object, MAX_PACKAGE, true);
     await store.put(object, path, { expected: old?.etag, cache: 'no-store', type: 'text/plain; charset=utf-8' });
   }));
-  // Both channels have independent conditional switches, after all four assets are proven.
-  // Keeping the original manifest shape makes existing installers/updaters forward compatible.
-  // Retention protects both references, even if publication stops between these writes.
-  await allVerified([
-    store.put(ARM_LIVE, arm, { expected: armCurrent?.etag ?? null, cache: 'no-store', type: 'text/plain; charset=utf-8' }),
-    store.put(LIVE, manifest, { expected: current?.etag ?? null, cache: 'no-store', type: 'text/plain; charset=utf-8' }),
-  ]);
   console.log('Capture ' + version + ' published from ' + sha);
 } finally { await rm(work, { recursive: true, force: true }); }

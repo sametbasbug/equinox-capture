@@ -11,14 +11,18 @@ export const MAX_PACKAGE = 256 * 1024 * 1024;
 export const MAX_MANIFEST = 4096;
 export const LIVE = 'latest/capture.txt';
 export const ARM_LIVE = 'latest/capture-arm64.txt';
+export const ZIP_LIVE = 'latest/capture-zip.txt';
 export const installerKeys = Object.freeze(['install/install-equinox-capture.sh', 'install/install-equinox-capture.ps1']);
 export const manifestKey = sha => 'snapshots/' + sha + '/capture.txt';
 export const armManifestKey = sha => 'snapshots/' + sha + '/capture-arm64.txt';
 export const assetKey = (sha, target) => 'snapshots/' + sha + '/capture-' + target + (target.startsWith('win32-') ? '.exe' : '.zip');
-export const isManifestKey = key => key.endsWith('/capture.txt') || key.endsWith('/capture-arm64.txt');
+export const zipManifestKey = sha => 'snapshots/' + sha + '/capture-zip.txt';
+export const zipAssetKey = (sha, target) => 'snapshots/' + sha + '/capture-' + target + '.zip';
+export const isManifestKey = key => key.endsWith('/capture.txt') || key.endsWith('/capture-arm64.txt') || key.endsWith('/capture-zip.txt');
 const channelShape = channel => {
   if (channel === 'standard') return ['equinox-capture-v1', TARGETS];
   if (channel === 'arm64') return ['equinox-capture-arm64-v1', [ARM_TARGET]];
+  if (channel === 'zip') return ['equinox-capture-zip-v2', RELEASE_TARGETS];
   throw Error('Unknown Capture channel.');
 };
 const boundedSize = n => Number.isSafeInteger(n) && n > 0 && n <= MAX_PACKAGE;
@@ -30,8 +34,8 @@ export function packageNames(version) {
   return {
     'darwin-arm64': stem + '-macos-arm64.zip',
     'darwin-x64': stem + '-macos-x64.zip',
-    'win32-x64': stem + '-windows-x64-setup.exe',
-    [ARM_TARGET]: stem + '-windows-arm64-setup.exe',
+    'win32-x64': stem + '-windows-x64.zip',
+    [ARM_TARGET]: stem + '-windows-arm64.zip',
   };
 }
 

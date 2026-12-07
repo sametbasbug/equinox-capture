@@ -4,13 +4,14 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 if ($env:OS -ne 'Windows_NT' -or ![Environment]::Is64BitProcess) { throw 'Use native 64-bit Windows PowerShell.' }
 switch ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()) {
-    'X64' { $target = 'win32-x64'; $platform = 'Windows x64'; $manifestName = 'capture.txt' }
-    'Arm64' { $target = 'win32-arm64'; $platform = 'Windows ARM64'; $manifestName = 'capture-arm64.txt' }
+    'X64' { $target = 'win32-x64'; $platform = 'Windows x64' }
+    'Arm64' { $target = 'win32-arm64'; $platform = 'Windows ARM64' }
     default { throw 'Capture supports 64-bit Windows on x64 and ARM64.' }
 }
 $origin = '@ORIGIN@'
 $oldTls = [Net.ServicePointManager]::SecurityProtocol
 $work = Join-Path ([IO.Path]::GetTempPath()) ('EquinoxCapture-' + [Guid]::NewGuid().ToString('N'))
+@WINDOWS_INSTALL_CORE@
 function Receive-CaptureFile([string]$Object, [string]$Path, [long]$Limit) {
     $request = [Net.HttpWebRequest]::Create($origin + '/' + $Object)
     $request.AllowAutoRedirect = $false
@@ -37,7 +38,7 @@ try {
     [Net.ServicePointManager]::SecurityProtocol = $oldTls -bor [Net.SecurityProtocolType]::Tls12
     [IO.Directory]::CreateDirectory($work) | Out-Null
     $manifest = Join-Path $work 'capture.txt'
-    Receive-CaptureFile "latest/$manifestName" $manifest 4096
+    Receive-CaptureFile "latest/capture-zip.txt" $manifest 4096
     $raw = [IO.File]::ReadAllText($manifest, [Text.Encoding]::ASCII)
     if ($raw -cnotmatch '\A([A-Za-z0-9+/]+={0,2})\.([A-Za-z0-9+/]+={0,2})\n\z') { throw 'Invalid manifest envelope.' }
     $data = [Convert]::FromBase64String($Matches[1])
@@ -50,17 +51,16 @@ try {
         if ($signature.Length -ne 384 -or !$rsa.VerifyData($data, $oid, $signature)) { throw 'Package manifest signature is not trusted.' }
     } finally { $rsa.Dispose() }
     $payload = [Text.Encoding]::ASCII.GetString($data)
-    $pattern = '\Aequinox-capture-v1 ([a-f0-9]{40}) ([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})\ndarwin-arm64 [1-9][0-9]{0,8} [a-f0-9]{64}\ndarwin-x64 [1-9][0-9]{0,8} [a-f0-9]{64}\nwin32-x64 ([1-9][0-9]{0,8}) ([a-f0-9]{64})\n\z'
-    if ($target -eq 'win32-arm64') {
-        $pattern = '\Aequinox-capture-arm64-v1 ([a-f0-9]{40}) ([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})\nwin32-arm64 ([1-9][0-9]{0,8}) ([a-f0-9]{64})\n\z'
-    }
+    $pattern = '\Aequinox-capture-zip-v2 ([a-f0-9]{40}) ([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})\ndarwin-arm64 [1-9][0-9]{0,8} [a-f0-9]{64}\ndarwin-x64 [1-9][0-9]{0,8} [a-f0-9]{64}\nwin32-x64 ([1-9][0-9]{0,8}) ([a-f0-9]{64})\nwin32-arm64 ([1-9][0-9]{0,8}) ([a-f0-9]{64})\n\z'
     if ($payload -cnotmatch $pattern) { throw 'Invalid signed package metadata.' }
-    $sha = $Matches[1]; $version = $Matches[2]; $bytes = [long]$Matches[3]; $hash = $Matches[4]
+    $sha = $Matches[1]; $version = $Matches[2]
+    $index = if ($target -eq 'win32-arm64') { 5 } else { 3 }
+    $bytes = [long]$Matches[$index]; $hash = $Matches[$index+1]
     if ($bytes -gt 268435456) { throw 'Download exceeds size limit.' }
     Write-Host "Verifying Equinox Capture $version ($platform)..."
-    $setup = Join-Path $work 'Equinox Capture Setup.exe'
-    Receive-CaptureFile "snapshots/$sha/capture-$target.exe" $setup $bytes
-    $file = [IO.File]::OpenRead($setup)
+    $archive = Join-Path $work 'capture.zip'
+    Receive-CaptureFile "snapshots/$sha/capture-$target.zip" $archive $bytes
+    $file = [IO.File]::OpenRead($archive)
     $digest = [Security.Cryptography.SHA256]::Create()
     try {
         if ($file.Length -ne $bytes) { throw 'Download size does not match.' }
@@ -70,12 +70,7 @@ try {
         throw 'Download size or SHA-256 does not match.'
     }
     if ($VerifyOnly) { Write-Host "Verified $version $sha. No app was installed."; return }
-    if (Get-Process -Name 'equinox-capture' -ErrorAction SilentlyContinue) { throw 'Quit Equinox Capture from the tray, then run the installer again.' }
-    # Launch the normal installer with the platform's usual security checks, never an
-    # override, hidden execution, or silent install on the public entry point.
-    $process = Start-Process -FilePath $setup -WorkingDirectory $work -Wait -PassThru
-    if ($process.ExitCode -ne 0) { throw "Setup did not complete (exit $($process.ExitCode))." }
-    Write-Host "Equinox Capture $version setup completed."
+    Install-CaptureArchive -Archive $archive -Version $version
 } finally {
     [Net.ServicePointManager]::SecurityProtocol = $oldTls
     if ([IO.Directory]::Exists($work)) { Remove-Item -LiteralPath $work -Recurse -Force }

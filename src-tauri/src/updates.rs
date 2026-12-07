@@ -18,7 +18,7 @@ const MAX_MANIFEST: usize = 4096;
 const MAX_PACKAGE: u64 = 256 * 1024 * 1024;
 const PUBLIC_KEY: &[u8] = include_bytes!("../../scripts/distribution/public-key-rsa.der");
 const ARM_TARGET: &str = "win32-arm64";
-const TARGETS: [&str; 3] = ["darwin-arm64", "darwin-x64", "win32-x64"];
+const TARGETS: [&str; 4] = ["darwin-arm64", "darwin-x64", "win32-x64", ARM_TARGET];
 const NETWORK: &str = "Güncelleme sunucusuna ulaşılamadı.";
 const INTEGRITY: &str = "Güncellemenin imzası veya dosya doğrulaması geçersiz.";
 const DISK: &str = "Güncelleme dosyası yazılamadı. Boş alanı ve izinleri kontrol et.";
@@ -132,11 +132,7 @@ fn parse_signed_payload(payload: &[u8], target: &str) -> Result<Update, &'static
     let payload = std::str::from_utf8(payload).map_err(|_| INTEGRITY)?;
     let mut rows = payload.split('\n');
     let mut header = rows.next().ok_or(INTEGRITY)?.split(' ');
-    let (header_name, targets): (&str, &[&str]) = if target == ARM_TARGET {
-        ("equinox-capture-arm64-v1", &[ARM_TARGET])
-    } else {
-        ("equinox-capture-v1", &TARGETS)
-    };
+    let (header_name, targets) = ("equinox-capture-zip-v2", &TARGETS);
     if header.next() != Some(header_name) {
         return Err(INTEGRITY);
     }
@@ -198,8 +194,7 @@ async fn get(client: &Client, path: &str) -> Result<Response, &'static str> {
 }
 
 async fn discover(target: &str) -> Result<Update, &'static str> {
-    let pointer = if target == ARM_TARGET { "latest/capture-arm64.txt" } else { "latest/capture.txt" };
-    let mut response = get(&client(20)?, pointer).await?;
+    let mut response = get(&client(20)?, "latest/capture-zip.txt").await?;
     if response
         .content_length()
         .is_some_and(|len| len > MAX_MANIFEST as u64)
@@ -252,12 +247,7 @@ async fn download(
     offer: &Update,
     progress: &Channel<Progress>,
 ) -> Result<DownloadPath, &'static str> {
-    let (suffix, filename) = if target.starts_with("win32-") {
-        ("exe", "Equinox Capture Setup.exe")
-    } else {
-        ("zip", "capture.zip")
-    };
-    let path = format!("snapshots/{}/capture-{target}.{suffix}", offer.sha);
+    let path = format!("snapshots/{}/capture-{target}.zip", offer.sha);
     // Allow a large release on slow connections without buffering it in memory.
     let mut response = get(&client(900)?, &path).await?;
     if response
@@ -270,7 +260,7 @@ async fn download(
         .prefix("equinox-capture-update-")
         .tempdir()
         .map_err(|_| DISK)?;
-    let file = dir.path().join(filename);
+    let file = dir.path().join("capture.zip");
     let mut output = OpenOptions::new()
         .create_new(true)
         .write(true)
@@ -422,34 +412,34 @@ fn install_macos_at(
 }
 
 #[cfg(windows)]
-fn install(package: DownloadPath, _: &str) -> Result<(), &'static str> {
+fn install(package: DownloadPath, version: &str) -> Result<(), &'static str> {
     use std::{
         os::windows::process::CommandExt,
         process::{Command, Stdio},
     };
     let powershell = PathBuf::from(std::env::var_os("SystemRoot").ok_or(INSTALL)?)
-        .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-    // Only the private staged, already verified setup path is handed to the helper.
-    // Wait for this Capture process to release its files before starting normal NSIS.
-    // Keep the temporary file until NSIS exits, then clean it even on cancel.
-    let script = r#"
-$ErrorActionPreference='Stop'
-$setup=$env:CAPTURE_UPDATE_SETUP
-$parent=[int]$env:CAPTURE_UPDATE_PARENT
+        .join(r"System32\WindowsPowerShell1.0\powershell.exe");
+    let script = concat!(
+        include_str!("../../scripts/distribution/windows-install-core.ps1"),
+        r#"
+$ErrorActionPreference = 'Stop'
+$archive = $env:CAPTURE_UPDATE_ARCHIVE
 try {
-  $running=Get-Process -Id $parent -ErrorAction SilentlyContinue
-  if ($running -and !$running.WaitForExit(20000)) { throw 'Capture did not exit for update.' }
-  $p=Start-Process -FilePath $setup -WorkingDirectory ([IO.Path]::GetDirectoryName($setup)) -PassThru -Wait
-  exit $p.ExitCode
+    Install-CaptureArchive -Archive $archive -Version $env:CAPTURE_UPDATE_VERSION -ParentId ([int]$env:CAPTURE_UPDATE_PARENT)
+} catch {
+    Add-Type -AssemblyName System.Windows.Forms
+    [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Equinox Capture update')
+    exit 1
 } finally {
-  Remove-Item -LiteralPath $setup -Force -ErrorAction SilentlyContinue
-  [IO.Directory]::Delete([IO.Path]::GetDirectoryName($setup))
+    Remove-Item -LiteralPath ([IO.Path]::GetDirectoryName($archive)) -Recurse -Force
 }
-"#;
+"#
+    );
     Command::new(powershell)
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .current_dir(package.dir.path().parent().ok_or(INSTALL)?)
-        .env("CAPTURE_UPDATE_SETUP", &package.file)
+        .env("CAPTURE_UPDATE_ARCHIVE", &package.file)
+        .env("CAPTURE_UPDATE_VERSION", version)
         .env("CAPTURE_UPDATE_PARENT", std::process::id().to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::null())

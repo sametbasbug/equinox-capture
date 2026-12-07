@@ -438,9 +438,20 @@ jobs:
               if (!(Test-Path -LiteralPath (Join-Path $dir $asset) -PathType Leaf)) { throw "Missing packaged file: $asset" }
             }
             $exe = Join-Path $dir 'ocr/engine/tesseract.exe'
-            $data = Join-Path $dir 'ocr/tessdata'
-            $languages = @(& $exe --list-langs --tessdata-dir $data)
-            if ($LASTEXITCODE -ne 0 -or 'eng' -notin $languages -or 'tur' -notin $languages) {
+            # Match the app: set the Unicode working directory outside Tesseract
+            # and pass only an ASCII relative path to the native CLI.
+            $ocr = [Diagnostics.ProcessStartInfo]::new($exe)
+            $ocr.WorkingDirectory = Join-Path $dir 'ocr/tessdata'
+            $ocr.UseShellExecute = $false
+            $ocr.RedirectStandardOutput = $true
+            foreach ($arg in @('--list-langs', '--tessdata-dir', '.')) { $ocr.ArgumentList.Add($arg) }
+            $engine = [Diagnostics.Process]::Start($ocr)
+            try {
+              $languages = $engine.StandardOutput.ReadToEnd() -split '\r?\n'
+              $engine.WaitForExit()
+              $ocrExit = $engine.ExitCode
+            } finally { $engine.Dispose() }
+            if ($ocrExit -ne 0 -or 'eng' -notin $languages -or 'tur' -notin $languages) {
               throw 'Installed OCR engine or bundled languages are unavailable.'
             }
           }

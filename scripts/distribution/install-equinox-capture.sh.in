@@ -85,7 +85,7 @@ PEM
   done
   if IFS= read -r trailing || [ -n "$trailing" ]; then fail 'Unexpected signed fields.'; fi
 } < "$work/payload"
-[ "$bytes" -le 100663296 ] || fail 'Download exceeds size limit.'
+[ "$bytes" -le 268435456 ] || fail 'Download exceeds size limit.'
 printf 'Verifying Equinox Capture %s (%s)…\n' "$version" "$target"
 fetch "snapshots/$sha/capture-$target.zip" "$work/package.zip" "$bytes"
 [ "$(/usr/bin/stat -f '%z' "$work/package.zip")" = "$bytes" ] || fail 'Download has the wrong size.'

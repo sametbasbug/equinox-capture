@@ -1,4 +1,4 @@
-import {invoke, isTauri} from '@tauri-apps/api/core';
+import {Channel, invoke, isTauri} from '@tauri-apps/api/core';
 import {applyLanguage, translate, type InterfaceLanguage} from './i18n.ts';
 import {grabsTypingKey, keysForDisplay, recordShortcut} from './shortcut.ts';
 import './settings.css';
@@ -46,6 +46,62 @@ let loaded = false, busy = false, recording: ShortcutField|null = null, attempte
 let shortcutAvailable = true, fullscreenShortcutAvailable = false;
 let saved = {...defaults}, draft = {...defaults};
 let message = '', messageError = false;
+type UpdateOffer = {version: string; sha: string; bytes: number};
+type ReleaseCheck = {current: string; latest: UpdateOffer|null};
+type UpdateProgress = {phase: 'download'; received: number; total: number} | {phase: 'installing'};
+const updateCheck = $<HTMLButtonElement>('update-check'), updateInstall = $<HTMLButtonElement>('update-install');
+const updateBar = $<HTMLProgressElement>('update-progress');
+let currentVersion = '', updateOffer: UpdateOffer|null = null;
+let updatePhase: 'idle'|'checking'|'latest'|'offered'|'download'|'installing'|'error' = 'idle';
+let updateError = '', updatePercent = 0;
+let requestedVersion = false;
+function renderUpdate() {
+ const active = updatePhase==='checking'||updatePhase==='download'||updatePhase==='installing';
+ const dirty = loaded && !same(draft,saved);
+ const number = new Intl.NumberFormat(draft.interfaceLanguage==='turkish'?'tr':'en',{maximumFractionDigits:1});
+ $('update-current').textContent = currentVersion ? 'v'+currentVersion : '…';
+ $('update-offer').hidden = !updateOffer;
+ $('update-release').textContent = updateOffer ? 'v'+updateOffer.version+' · '+number.format(updateOffer.bytes/1_000_000)+' MB' : '';
+ updateCheck.disabled = !native || active;
+ updateInstall.disabled = active || dirty || !!downloading;
+ updateBar.hidden = updatePhase!=='download';
+ updateBar.value = updatePercent;
+ const info = $('update-status');
+ info.dataset.tone = updatePhase==='error' ? 'error' : 'normal';
+ info.textContent = updatePhase==='checking' ? t('Güncellemeler kontrol ediliyor…')
+  : updatePhase==='latest' ? t('Capture güncel.')
+  : updatePhase==='download' ? t('İndiriliyor…')+' '+number.format(updatePercent)+'%'
+  : updatePhase==='installing' ? t('Güncelleme kuruluyor…')
+  : updatePhase==='error' ? t(updateError)
+  : updateOffer && dirty ? t('Önce ayar değişikliklerini uygula.') : '';
+ $('update-detail').hidden = !info.textContent;
+}
+updateCheck.addEventListener('click',async()=>{
+ if (!native || updateCheck.disabled) return;
+ updateOffer=null;updatePhase='checking';renderUpdate();
+ try {
+  const result=await invoke<ReleaseCheck>('check_capture_update');
+  currentVersion=result.current;updateOffer=result.latest;
+  updatePhase=updateOffer?'offered':'latest';
+ } catch(e) {updateError=String(e);updatePhase='error';}
+ renderUpdate();
+});
+updateInstall.addEventListener('click',async()=>{
+ const offer=updateOffer;
+ if(!offer || updateInstall.disabled)return;
+ const progress=new Channel<UpdateProgress>();
+ progress.onmessage=event=>{
+  if(event.phase==='download') {
+   updatePhase='download'; updatePercent=event.total>0?Math.floor(event.received*100/event.total):0;
+  } else updatePhase='installing';
+  renderUpdate();
+ };
+ updatePercent=0;updatePhase='download';renderUpdate();
+ try {await invoke('install_capture_update',{sha:offer.sha,progress});}
+ catch(e) {updateError=String(e);updatePhase='error';}
+ renderUpdate();
+});
+
 const t = (str:string) => translate(draft.interfaceLanguage,str);
 const same = (a: Preferences,b: Preferences) => (Object.keys(defaults) as Array<keyof Preferences>).every(key=>a[key]===b[key]);
 
@@ -63,6 +119,10 @@ function showTab(index: number, focus = false) {
  render();
  if (focus) tabs[index].focus();
  if (native && loaded && tabs[index].id==='tab-ocr') void refreshPacks();
+ if (native && tabs[index].id==='tab-update' && !requestedVersion) {
+  requestedVersion=true;
+  void invoke<string>('capture_version').then(version=>{currentVersion=version;renderUpdate();},()=>{requestedVersion=false;});
+ }
 }
 tabs.forEach((tab, index) => {
  tab.addEventListener('click', () => showTab(index));
@@ -138,6 +198,7 @@ function render() {
  applyLanguage(draft.interfaceLanguage,document);
  fields.disabled = !loaded || busy;
  renderPacks();
+ renderUpdate();
  language.value = draft.ocrLanguage;
  interfaceLanguage.value = draft.interfaceLanguage;
  format.value = draft.saveFormat;

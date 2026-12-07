@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Added a Settings → Update tab for Windows and macOS, with download progress and signed full-package updates.
+- Updates preserve preferences and OCR language data and do not require intermediate releases.
+
 ## 0.1.0 · 2026-12-07
 
 First public release of Equinox Capture.

@@ -8,7 +8,7 @@ Capture publishes to its own Cloudflare R2 bucket, not GitHub Releases. The admi
 - The signed manifest carries version, source commit, target, exact byte count, and SHA-256. The public key is pinned in both bootstraps. Neither an unsigned manifest nor a corrupted package is accepted.
 - Publication writes immutable, exact-commit objects first with conditional creation, and then reads them back. The mutable selector is updated last with a conditional write so no incomplete snapshot becomes current.
 - A release manifest signature authenticates the download. It is not Windows Authenticode or Apple Developer ID/notarization. SmartScreen, Gatekeeper, organizational script policy, and normal first-run permission prompts still apply.
-- Run the same bootstrap to update or reinstall; quit the app first. Existing Capture settings and OCR language data stay in their ordinary location. There is no background updater in this version.
+- Run the same bootstrap to update or reinstall; quit the app first. Existing Capture settings and OCR language data stay in their ordinary location. From 0.2.0, Settings → Update can check, download and install the same signed full package. It does not fetch intermediate versions or run in the background. Earlier releases can update via the Terminal or PowerShell bootstrap.
 
 ## Storage lifecycle
 

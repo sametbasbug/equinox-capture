@@ -34,6 +34,12 @@ test('manifest round trip and verification rejects wrong key, tampering, oversiz
   assert.throws(() => make(wrong));
 });
 
+test('native updater pins the same RSA public key as the standalone installer', () => {
+  const pem = readFileSync(new URL('./public-key.pem',import.meta.url));
+  const der = readFileSync(new URL('./public-key-rsa.der',import.meta.url));
+  assert.deepEqual(der,createPublicKey(pem).export({type:'pkcs1',format:'der'}));
+});
+
 test('retention preserves live, two backups and in-flight packages, cleans only expired recognized objects', () => {
   const old = group('d',GRACE*3);
   const live = group('a',GRACE*8);

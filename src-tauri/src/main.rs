@@ -3,6 +3,7 @@
 mod preferences;
 mod ocr;
 mod ocr_layout;
+mod updates;
 #[cfg(windows)]
 mod windows_keypad;
 #[cfg(windows)]
@@ -881,7 +882,10 @@ fn main() {
             preferences::save_preferences,
             preferences::choose_save_directory,
             ocr::ocr_language_packs,
-            ocr::download_ocr_language
+            ocr::download_ocr_language,
+            updates::capture_version,
+            updates::check_capture_update,
+            updates::install_capture_update,
         ])
         .run(tauri::generate_context!())
         .expect("Equinox Capture could not start");

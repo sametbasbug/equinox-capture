@@ -51,7 +51,7 @@ try {
     $pattern = '\Aequinox-capture-v1 ([a-f0-9]{40}) ([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})\ndarwin-arm64 [1-9][0-9]{0,8} [a-f0-9]{64}\ndarwin-x64 [1-9][0-9]{0,8} [a-f0-9]{64}\nwin32-x64 ([1-9][0-9]{0,8}) ([a-f0-9]{64})\n\z'
     if ($payload -cnotmatch $pattern) { throw 'Invalid signed package metadata.' }
     $sha = $Matches[1]; $version = $Matches[2]; $bytes = [long]$Matches[3]; $hash = $Matches[4]
-    if ($bytes -gt 100663296) { throw 'Download exceeds size limit.' }
+    if ($bytes -gt 268435456) { throw 'Download exceeds size limit.' }
     Write-Host "Verifying Equinox Capture $version (Windows x64)..."
     $setup = Join-Path $work 'Equinox Capture Setup.exe'
     Receive-CaptureFile "snapshots/$sha/capture-win32-x64.exe" $setup $bytes

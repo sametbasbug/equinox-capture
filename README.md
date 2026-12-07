@@ -14,7 +14,7 @@ Bir alan seç, işaretle, panoya kopyala veya PNG/JPEG olarak kaydet. **Metni al
 
 ## İndir
 
-Windows ve macOS için hazır indirme paketleri şu anda yayında değil. Kaynak kod açık kalıyor; yerel derleme için [katkı rehberine](CONTRIBUTING.md) bakabilirsin.
+Windows x64 ve macOS (Apple Silicon ve Intel) için [kurulum adımları](docs/install.md). Aynı komut daha sonra güncelleme için de kullanılabilir.
 
 ## Kullanım
 

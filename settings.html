@@ -16,10 +16,16 @@
    <div><span class="product">Equinox Capture</span><h1>Ayarlar</h1></div>
   </header>
   <form id="preferences">
+   <nav class="tabs" role="tablist" aria-label="Ayar bölümleri">
+    <button id="tab-capture" role="tab" type="button" aria-selected="true" aria-controls="panel-capture">Yakalama</button>
+    <button id="tab-save" role="tab" type="button" aria-selected="false" aria-controls="panel-save" tabindex="-1">Kaydetme</button>
+    <button id="tab-ocr" role="tab" type="button" aria-selected="false" aria-controls="panel-ocr" tabindex="-1">Metin tanıma</button>
+    <button id="tab-interface" role="tab" type="button" aria-selected="false" aria-controls="panel-interface" tabindex="-1">Arayüz</button>
+   </nav>
    <fieldset id="fields" disabled>
     <legend class="sr-only">Capture tercihleri</legend>
-    <section class="group" aria-labelledby="capture-heading">
-     <h2 id="capture-heading">Yakalama</h2>
+    <section class="group" id="panel-capture" role="tabpanel" aria-labelledby="tab-capture" tabindex="0">
+     <h2>Kısayollar</h2>
      <div class="card">
       <div class="row">
        <div><h3>Alan seçme kısayolu</h3><p>Tek tuş veya tuş birleşimi.</p></div>
@@ -50,6 +56,9 @@
        </div>
        <p id="fullscreen-note" class="full notice" aria-live="polite" hidden></p>
       </div>
+     </div>
+     <h2>Seçim davranışı</h2>
+     <div class="card">
       <div class="row">
        <div><label for="remember">Son seçilen alanı hatırla</label><p>Ekran düzeni değişmediyse önceki alanı yeniden seçer.</p></div>
        <input type="checkbox" role="switch" class="switch" id="remember">
@@ -64,8 +73,8 @@
       </div>
      </div>
     </section>
-    <section class="group" aria-labelledby="save-heading">
-     <h2 id="save-heading">Kaydetme</h2>
+    <section class="group" id="panel-save" role="tabpanel" aria-labelledby="tab-save" tabindex="0" hidden>
+     <h2>Dosya ve klasör</h2>
      <div class="card">
       <div class="row">
        <div><h3>Kayıt klasörü</h3><p>Kaydederken kullanılacak klasör.</p></div>
@@ -89,25 +98,27 @@
       </div>
      </div>
     </section>
-    <section class="group" aria-labelledby="interface-heading">
-     <h2 id="interface-heading">Arayüz</h2>
-     <div class="card"><div class="row">
-      <div><label for="interface-language">Uygulama dili</label><p>Menülerin ve ayarların dilini değiştirir.</p></div>
-      <select id="interface-language"><option value="turkish">Türkçe</option><option value="english">English</option></select>
-     </div></div>
-    </section>
-    <section class="group" aria-labelledby="ocr-heading">
-     <h2 id="ocr-heading">Metin tanıma</h2>
+    <section class="group" id="panel-ocr" role="tabpanel" aria-labelledby="tab-ocr" tabindex="0" hidden>
+     <h2>Tanıma dili</h2>
      <div class="card"><div class="row">
       <div><label for="language">OCR dili</label><p>Metin cihazda, çevrimdışı okunur.</p></div>
       <select id="language"><option value="both">Türkçe + İngilizce</option><option value="turkish">Türkçe</option><option value="english">İngilizce</option></select>
      </div></div>
     </section>
+    <section class="group" id="panel-interface" role="tabpanel" aria-labelledby="tab-interface" tabindex="0" hidden>
+     <h2>Uygulama dili</h2>
+     <div class="card"><div class="row">
+      <div><label for="interface-language">Arayüz dili</label><p>Menülerin ve ayarların dilini değiştirir.</p></div>
+      <select id="interface-language"><option value="turkish">Türkçe</option><option value="english">English</option></select>
+     </div></div>
+    </section>
    </fieldset>
-   <footer>
-    <div class="actions"><button id="reset" class="quiet" type="button" disabled>Varsayılana dön</button>
-     <button id="save" class="primary" type="submit" disabled>Uygula</button></div>
+   <footer class="footer">
     <p id="status" role="status" aria-live="polite"></p>
+    <div class="actions">
+     <button id="reset" class="quiet" type="button" disabled>Varsayılana dön</button>
+     <button id="save" class="primary" type="submit" disabled>Uygula</button>
+    </div>
    </footer>
   </form>
  </main>

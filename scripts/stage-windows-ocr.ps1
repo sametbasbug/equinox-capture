@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$VcpkgExecutable,
-    [Parameter(Mandatory = $true)][string]$InstallDirectory
+    [Parameter(Mandatory = $true)][string]$InstallDirectory,
+    [ValidateSet("x64", "arm64")][string]$Architecture = "x64"
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -9,12 +10,13 @@ $root = Split-Path -Parent $PSScriptRoot
 $engine = Join-Path $root 'src-tauri/ocr/engine'
 $data = Join-Path $root 'src-tauri/ocr/tessdata'
 $fixture = Join-Path $root 'src-tauri/fixtures/ocr-demo.png'
-$triplet = 'x64-windows-static'
+$triplet = "$Architecture-windows-static"
+$hostTriplet = "$Architecture-windows"
 $cache = Join-Path $root '.ci-cache/vcpkg'
 New-Item -ItemType Directory -Force -Path $cache, $engine | Out-Null
 $env:VCPKG_BINARY_SOURCES = "clear;files,$cache,readwrite"
 $env:VCPKG_DISABLE_METRICS = '1'
-& $VcpkgExecutable install "--x-manifest-root=$root" "--x-install-root=$InstallDirectory" "--triplet=$triplet" '--host-triplet=x64-windows' '--disable-metrics'
+& $VcpkgExecutable install "--x-manifest-root=$root" "--x-install-root=$InstallDirectory" "--overlay-triplets=$root/scripts/vcpkg-triplets" "--triplet=$triplet" "--host-triplet=$hostTriplet" '--disable-metrics'
 if ($LASTEXITCODE -ne 0) { throw 'OCR dependencies did not build.' }
 $installed = Join-Path $InstallDirectory $triplet
 $staged = Join-Path $engine 'tesseract.exe'

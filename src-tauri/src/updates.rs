@@ -17,6 +17,7 @@ const ORIGIN: &str = "https://capture.sametbasbug.dev";
 const MAX_MANIFEST: usize = 4096;
 const MAX_PACKAGE: u64 = 256 * 1024 * 1024;
 const PUBLIC_KEY: &[u8] = include_bytes!("../../scripts/distribution/public-key-rsa.der");
+const ARM_TARGET: &str = "win32-arm64";
 const TARGETS: [&str; 3] = ["darwin-arm64", "darwin-x64", "win32-x64"];
 const NETWORK: &str = "Güncelleme sunucusuna ulaşılamadı.";
 const INTEGRITY: &str = "Güncellemenin imzası veya dosya doğrulaması geçersiz.";
@@ -92,6 +93,7 @@ fn target() -> Result<&'static str, &'static str> {
             })
         }
         ("windows", "x86_64") => Ok("win32-x64"),
+        ("windows", "aarch64") => Ok(ARM_TARGET),
         _ => Err(UNSUPPORTED),
     }
 }
@@ -130,7 +132,12 @@ fn parse_signed_payload(payload: &[u8], target: &str) -> Result<Update, &'static
     let payload = std::str::from_utf8(payload).map_err(|_| INTEGRITY)?;
     let mut rows = payload.split('\n');
     let mut header = rows.next().ok_or(INTEGRITY)?.split(' ');
-    if header.next() != Some("equinox-capture-v1") {
+    let (header_name, targets): (&str, &[&str]) = if target == ARM_TARGET {
+        ("equinox-capture-arm64-v1", &[ARM_TARGET])
+    } else {
+        ("equinox-capture-v1", &TARGETS)
+    };
+    if header.next() != Some(header_name) {
         return Err(INTEGRITY);
     }
     let sha = header.next().filter(|v| is_hex(v, 40)).ok_or(INTEGRITY)?;
@@ -142,7 +149,7 @@ fn parse_signed_payload(payload: &[u8], target: &str) -> Result<Update, &'static
         return Err(INTEGRITY);
     }
     let mut result = None;
-    for expected in TARGETS {
+    for &expected in targets {
         let mut row = rows.next().ok_or(INTEGRITY)?.split(' ');
         if row.next() != Some(expected) {
             return Err(INTEGRITY);
@@ -191,7 +198,8 @@ async fn get(client: &Client, path: &str) -> Result<Response, &'static str> {
 }
 
 async fn discover(target: &str) -> Result<Update, &'static str> {
-    let mut response = get(&client(20)?, "latest/capture.txt").await?;
+    let pointer = if target == ARM_TARGET { "latest/capture-arm64.txt" } else { "latest/capture.txt" };
+    let mut response = get(&client(20)?, pointer).await?;
     if response
         .content_length()
         .is_some_and(|len| len > MAX_MANIFEST as u64)
@@ -244,7 +252,7 @@ async fn download(
     offer: &Update,
     progress: &Channel<Progress>,
 ) -> Result<DownloadPath, &'static str> {
-    let (suffix, filename) = if target == "win32-x64" {
+    let (suffix, filename) = if target.starts_with("win32-") {
         ("exe", "Equinox Capture Setup.exe")
     } else {
         ("zip", "capture.zip")
@@ -528,6 +536,16 @@ mod tests {
             .file_name()
             .to_string_lossy()
             .starts_with(".capture-swap-")));
+    }
+
+    #[test]
+    fn arm64_uses_its_own_manifest_without_changing_the_legacy_contract() {
+        let identity = format!("equinox-capture-arm64-v1 {} 80.0.1\nwin32-arm64 100 {}\n", "a".repeat(40), "b".repeat(64));
+        let offer = parse_signed_payload(identity.as_bytes(), ARM_TARGET).unwrap();
+        assert!(newer(&offer, "0.2.0").unwrap());
+        assert_eq!(offer.bytes, 100);
+        assert!(parse_signed_payload(identity.as_bytes(), "win32-x64").is_err());
+        assert!(parse_manifest(FIXTURE, PUBLIC_KEY, ARM_TARGET).is_err());
     }
 
     #[test]

@@ -1,8 +1,8 @@
 # Equinox Capture kurulumu / Install Equinox Capture
 
-Windows 10/11 x64 veya macOS 14+ (Apple Silicon ve Intel). Sistemine uygun **tek komutu** çalıştır.
+Windows 10/11 x64, Windows 11 ARM64 veya macOS 14+ (Apple Silicon ve Intel). Sistemine uygun **tek komutu** çalıştır.
 
-Windows 10/11 x64 or macOS 14+ (Apple Silicon and Intel). Run the **one command** for your platform.
+Windows 10/11 x64, Windows 11 ARM64 or macOS 14+ (Apple Silicon and Intel). Run the **one command** for your platform.
 
 ## Windows · PowerShell
 

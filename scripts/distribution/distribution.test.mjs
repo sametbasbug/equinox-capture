@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'nod
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assetKey, manifestKey, signedManifest, readManifest, TARGETS, MAX_PACKAGE } from './protocol.mjs';
+import { assetKey, manifestKey, armManifestKey, signedManifest, readManifest, TARGETS, ARM_TARGET, ARM_LIVE, MAX_PACKAGE } from './protocol.mjs';
 import { GRACE, retentionPlan, prune } from './retention.mjs';
 
 const pair = generateKeyPairSync('rsa', { modulusLength: 3072, publicKeyEncoding: { format:'pem', type:'spki' },
@@ -34,6 +34,14 @@ test('manifest round trip and verification rejects wrong key, tampering, oversiz
   assert.throws(() => make(wrong));
 });
 
+test('separate ARM64 selector preserves the exact legacy manifest contract', () => {
+  const arm={sha:fake().sha,version:'0.2.1',assets:{[ARM_TARGET]:{bytes:10,hash:'d'.repeat(64)}}};
+  const wire=signedManifest(arm,pair.privateKey,pair.publicKey,'arm64');
+  assert.deepEqual(readManifest(wire,pair.publicKey,'arm64'),arm);
+  assert.throws(()=>readManifest(wire,pair.publicKey),/manifest/i);
+  assert.throws(()=>readManifest(make(fake()),pair.publicKey,'arm64'),/manifest/i);
+});
+
 test('native updater pins the same RSA public key as the standalone installer', () => {
   const pem = readFileSync(new URL('./public-key.pem',import.meta.url));
   const der = readFileSync(new URL('./public-key-rsa.der',import.meta.url));
@@ -50,12 +58,23 @@ test('retention preserves live, two backups and in-flight packages, cleans only 
   assert.equal(plan.bytes-plan.keptBytes,840);
 });
 
+test('retention protects the last two ARM backups and both live pointers during a split publish', () => {
+  const armGroup=(hex,age)=>[key(armManifestKey(fake(hex).sha),700,now-age),
+    key(assetKey(fake(hex).sha,ARM_TARGET),10,now-age)];
+  const arm={sha:fake('a').sha,version:'0.2.1',assets:{[ARM_TARGET]:{bytes:10,hash:'d'.repeat(64)}}};
+  const old=armGroup('f',GRACE*4);
+  const objects=[...group('b',4*GRACE),...armGroup('a',4*GRACE),...armGroup('c',2*GRACE),...armGroup('d',3*GRACE),...old];
+  const plan=retentionPlan(objects,{live:fake('b'),arm,now});
+  assert.deepEqual(plan.remove,old.map(x=>x.Key));
+  assert.throws(()=>retentionPlan(objects.filter(x=>x.Key!==armManifestKey(arm.sha)),{live:fake('b'),arm,now}),/incomplete/i);
+});
+
 test('retention refuses unfamiliar inventory, incomplete live and pointer changes', async () => {
   assert.throws(() => retentionPlan([key('snapshots/trash',1,now)],{now}),/unknown/i);
   assert.throws(() => retentionPlan(group('a',GRACE).slice(1),{live:fake(),now}),/incomplete/i);
   let n=0;
   const store = {
-    get: async () => ({body:make(fake()),etag:'etag'+n++}),
+    get: async key => key===ARM_LIVE?null:({body:make(fake()),etag:'etag'+n++}),
     listSnapshots: async () => ['a','b','c','d'].flatMap(s=>group(s,GRACE*2)),
     delete: async () => assert.fail('Should not delete after live manifest changed.'),
   };
@@ -97,7 +116,9 @@ test('native bootstrap trusts correct package and refuses a tampered one', {skip
     } else writeFileSync(fixture,bytes);
     const buf=readFileSync(fixture);
     const manifest=join(dir,'manifest');
-    writeFileSync(manifest,make(fake('a',{bytes:buf.length,hash:createHash('sha256').update(buf).digest('hex')})));
+    const fp={bytes:buf.length,hash:createHash('sha256').update(buf).digest('hex')};
+    const arm=process.platform==='win32' && (process.arch==='arm64'||process.env.RUNNER_ARCH==='ARM64');
+    writeFileSync(manifest,arm?signedManifest({sha:fake().sha,version:'0.1.0',assets:{[ARM_TARGET]:fp}},pair.privateKey,pair.publicKey,'arm64'):make(fake('a',fp)));
     const name=isMac?'install-equinox-capture.sh':'install-equinox-capture.ps1';
     let script=readFileSync(new URL('./'+name+'.in',import.meta.url),'utf8');
     const env={...process.env,CAPTURE_TEST_MANIFEST:manifest,CAPTURE_TEST_FIXTURE:fixture};
@@ -110,7 +131,7 @@ test('native bootstrap trusts correct package and refuses a tampered one', {skip
       script=script.replace('@RSA_MODULUS@',Buffer.from(n,'base64url').toString('base64')).replace('@RSA_EXPONENT@',Buffer.from(e,'base64url').toString('base64'));
       const sentinel='    $request = [Net.HttpWebRequest]::Create';
       assert.ok(script.includes(sentinel));
-      script=script.replace(sentinel,'    if ($Object -eq "latest/capture.txt") { [IO.File]::Copy($env:CAPTURE_TEST_MANIFEST,$Path) } else { [IO.File]::Copy($env:CAPTURE_TEST_FIXTURE,$Path) }; return\n'+sentinel);
+      script=script.replace(sentinel,'    if ($Object -like "latest/*") { [IO.File]::Copy($env:CAPTURE_TEST_MANIFEST,$Path) } else { [IO.File]::Copy($env:CAPTURE_TEST_FIXTURE,$Path) }; return\n'+sentinel);
     }
     const path=join(dir,name);
     writeFileSync(path,script);

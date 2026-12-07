@@ -14,7 +14,7 @@ Bir alan seç, işaretle, panoya kopyala veya PNG/JPEG olarak kaydet. **Metni al
 
 ## İndir
 
-Windows x64 ve macOS (Apple Silicon ve Intel) için [kurulum adımları](docs/install.md). Aynı komut daha sonra güncelleme için de kullanılabilir.
+Windows x64/ARM64 ve macOS (Apple Silicon ve Intel) için [kurulum adımları](docs/install.md). Aynı komut daha sonra güncelleme için de kullanılabilir.
 
 ## Kullanım
 

@@ -1,20 +1,5 @@
 name: Check
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - 'README.md'
-      - 'CHANGELOG.md'
-      - 'CODE_OF_CONDUCT.md'
-      - 'CONTRIBUTING.md'
-      - 'SECURITY.md'
-      - '.github/PULL_REQUEST_TEMPLATE.md'
-      - 'scripts/distribution/**'
-      - '.github/workflows/distribution-check.yml'
-      - '.github/workflows/release-candidate.yml'
-      - '.github/workflows/capture-r2-retention.yml'
-      - 'docs/**'
-      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
     paths-ignore:
       - 'README.md'

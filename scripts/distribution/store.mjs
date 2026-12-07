@@ -3,7 +3,7 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { fileFingerprint, LIVE, MAX_MANIFEST, MAX_PACKAGE } from './protocol.mjs';
+import { fileFingerprint, isManifestKey, MAX_MANIFEST, MAX_PACKAGE } from './protocol.mjs';
 
 export const BUCKET = 'equinox-capture-main';
 export const ORIGIN = 'https://capture.sametbasbug.dev';
@@ -49,7 +49,7 @@ export function createStore(account = process.env.CAPTURE_R2_ACCOUNT) {
         await cli('put-object', ['--key', key, '--body', path, '--content-type', type, '--cache-control', cache,
           '--metadata', 'sha256=' + fp.hash, ...(expected ? ['--if-match', expected] : ['--if-none-match', '*'])]);
       } catch (e) { if (!immutable || !RETRY_CONDITION.test(details(e))) throw e; }
-      const remote = await this.get(key, key === LIVE || key.endsWith('/capture.txt') ? MAX_MANIFEST : MAX_PACKAGE);
+      const remote = await this.get(key, isManifestKey(key) ? MAX_MANIFEST : MAX_PACKAGE);
       if (remote.bytes !== fp.bytes || remote.hash !== fp.hash) throw Error('Existing object mismatch: ' + key);
       return remote;
     },

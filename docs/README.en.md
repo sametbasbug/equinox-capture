@@ -14,7 +14,7 @@ Select a region, mark it up, copy it, or save it as PNG or JPEG. **Copy text** r
 
 ## Install
 
-[Installation guide](install.md) for Windows x64 and macOS (Apple Silicon and Intel). Use the same command to update an existing installation.
+[Installation guide](install.md) for Windows x64/ARM64 and macOS (Apple Silicon and Intel). Use the same command to update an existing installation.
 
 ## Quick start
 

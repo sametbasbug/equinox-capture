@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Added a native Windows ARM64 package, including offline OCR and in-app updates.
+- Reduced production packaging time and stopped duplicate automatic preview builds.
+
 ## 0.2.0
 
 - Added a Settings → Update tab for Windows and macOS, with download progress and signed full-package updates.

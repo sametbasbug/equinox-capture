@@ -431,7 +431,7 @@ $parent=[int]$env:CAPTURE_UPDATE_PARENT
 try {
   $running=Get-Process -Id $parent -ErrorAction SilentlyContinue
   if ($running -and !$running.WaitForExit(20000)) { throw 'Capture did not exit for update.' }
-  $p=Start-Process -FilePath $setup -PassThru -Wait
+  $p=Start-Process -FilePath $setup -WorkingDirectory ([IO.Path]::GetDirectoryName($setup)) -PassThru -Wait
   exit $p.ExitCode
 } finally {
   Remove-Item -LiteralPath $setup -Force -ErrorAction SilentlyContinue
@@ -440,6 +440,7 @@ try {
 "#;
     Command::new(powershell)
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .current_dir(package.dir.path().parent().ok_or(INSTALL)?)
         .env("CAPTURE_UPDATE_SETUP", &package.file)
         .env("CAPTURE_UPDATE_PARENT", std::process::id().to_string())
         .stdin(Stdio::null())

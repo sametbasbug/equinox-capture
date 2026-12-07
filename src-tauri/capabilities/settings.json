@@ -1,0 +1,6 @@
+{
+  "identifier": "settings",
+  "description": "Preferences uses only the app's window-checked settings commands.",
+  "windows": ["settings"],
+  "permissions": []
+}

@@ -22,10 +22,10 @@ type Mark = {tool:Exclude<Tool,'cursor'>;points:Point[];color:string;text?:strin
 const tools: Array<[Tool,string]> = [['cursor','Seçim'],['pen','Kalem'],['arrow','Ok'],['line','Çizgi'],['box','Dikdörtgen'],['oval','Elips'],['text','Metin'],['pixel','Pikselleştir']];
 const button = (id:string,label:string, word=false) => '<button type="button" data-action="'+id+'" title="'+label+'" aria-label="'+label+'">'+icon(glyph[id])+(word?'<span>'+label+'</span>':'')+'</button>';
 root.innerHTML = '<img id="frame" alt="" draggable="false"><canvas id="marks" aria-hidden="true"></canvas><div id="hit"></div><div id="selection" hidden></div>'+
- '<div id="tip"><strong>Alan seç</strong><span>Sürükleyerek başla</span><kbd>Esc</kbd></div>'+
+ '<div id="tip"><strong>Alan seç</strong><span>Sürükleyerek başla</span><kbd title="İptal">Esc</kbd></div>'+
  '<div id="measure" hidden></div><div id="bar" role="toolbar" aria-label="Yakalama araçları" hidden>'+
  tools.map(([id,label])=>button(id,label)).join('')+'<label id="colour" title="Çizim rengi"><input type="color" aria-label="Çizim rengi" value="#f05a67"></label><i></i>'+
- button('undo','Geri al')+button('redo','Yinele')+'<i></i>'+button('ocr','Metni al',true)+button('save','Kaydet')+button('copy','Kopyala',true)+button('close','Kapat')+'</div>'+
+ button('undo','Geri al')+button('redo','Yinele')+'<i></i>'+button('ocr','Metni al',true)+button('save','Kaydet',true)+button('copy','Kopyala',true)+button('close','Kapat')+'</div>'+
  '<output id="notice" aria-live="polite"></output>';
 const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
 const frame=$<HTMLImageElement>('frame'), overlay=$<HTMLCanvasElement>('marks'), hit=$('hit'), sel=$('selection');

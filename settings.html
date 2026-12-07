@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="tr">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>Equinox Capture · Ayarlar</title>
+</head>
+<body>
+ <main class="settings">
+  <header class="heading">
+   <div class="brand">
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+     <path d="M9 4H5a1 1 0 0 0-1 1v4m11-5h4a1 1 0 0 1 1 1v4M4 15v4a1 1 0 0 0 1 1h4m11-5v4a1 1 0 0 1-1 1h-4"/>
+     <circle cx="12" cy="12" r="2.5"/>
+    </svg>
+   </div>
+   <div><span class="product">Equinox Capture</span><h1>Ayarlar</h1></div>
+  </header>
+  <form id="preferences">
+   <fieldset id="fields" disabled>
+    <legend class="sr-only">Capture tercihleri</legend>
+    <section class="row">
+     <div><label for="shortcut">Yakalama kısayolu</label><p>Alan seçiciyi her uygulamada açar.</p></div>
+     <div class="shortcut"><kbd id="modifier">Ctrl</kbd><span aria-hidden="true">+</span><kbd>Shift</kbd><span aria-hidden="true">+</span><select id="shortcut" aria-label="Yakalama kısayolu tuşu"></select></div>
+    </section>
+    <section class="row folder">
+     <div><h2>Kayıt klasörü</h2><p>PNG kaydetme penceresi burada açılır.</p></div>
+     <button id="choose" type="button" class="secondary">Klasör seç…</button>
+     <div class="folder-detail">
+      <output id="folder-path">Sistem varsayılanı</output>
+      <button id="clear" type="button" class="quiet" hidden>Kaldır</button>
+     </div>
+    </section>
+    <section class="row">
+     <div><label for="language">Metin tanıma dili</label><p>Metin cihazda, çevrimdışı okunur.</p></div>
+     <select id="language">
+      <option value="both">Türkçe + İngilizce</option>
+      <option value="turkish">Türkçe</option>
+      <option value="english">İngilizce</option>
+     </select>
+    </section>
+   </fieldset>
+   <footer>
+    <div class="actions">
+     <button id="reset" class="quiet" type="button" disabled>Varsayılana dön</button>
+     <button id="save" class="primary" type="submit" disabled>Uygula</button>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+   </footer>
+  </form>
+ </main>
+ <script type="module" src="/src/settings.ts"></script>
+</body>
+</html>

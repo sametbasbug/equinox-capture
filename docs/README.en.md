@@ -27,6 +27,8 @@ These are development builds without distribution signatures. Mixed-DPI configur
 
 Drag inside the selection to move it, or drag the handles to resize it. The toolbar offers pen, arrow, line, rectangle, ellipse, text, pixelation, and undo.
 
+Open **Ayarlar…** from the tray or menu bar to choose the capture key, default PNG folder, and OCR language.
+
 ## Development
 
 Install [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/), Rust stable, and Node.js 24.

@@ -1,8 +1,7 @@
 <!doctype html>
 <html lang="tr">
 <head>
- <meta charset="UTF-8">
- <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
  <title>Equinox Capture · Ayarlar</title>
 </head>
 <body>
@@ -19,32 +18,65 @@
   <form id="preferences">
    <fieldset id="fields" disabled>
     <legend class="sr-only">Capture tercihleri</legend>
-    <section class="row">
-     <div><label for="shortcut">Yakalama kısayolu</label><p>Alan seçiciyi her uygulamada açar.</p></div>
-     <div class="shortcut"><kbd id="modifier">Ctrl</kbd><span aria-hidden="true">+</span><kbd>Shift</kbd><span aria-hidden="true">+</span><select id="shortcut" aria-label="Yakalama kısayolu tuşu"></select></div>
-    </section>
-    <section class="row folder">
-     <div><h2>Kayıt klasörü</h2><p>PNG kaydetme penceresi burada açılır.</p></div>
-     <button id="choose" type="button" class="secondary">Klasör seç…</button>
-     <div class="folder-detail">
-      <output id="folder-path">Sistem varsayılanı</output>
-      <button id="clear" type="button" class="quiet" hidden>Kaldır</button>
+    <section class="group" aria-labelledby="capture-heading">
+     <h2 id="capture-heading">Yakalama</h2>
+     <div class="card">
+      <div class="row">
+       <div><h3>Genel kısayol</h3><p>Tek tuş veya tuş birleşimi.</p></div>
+       <div class="shortcut">
+        <button id="record" type="button" aria-label="Genel kısayolu kaydet" aria-describedby="shortcut-note" aria-pressed="false"></button>
+        <select id="preset" aria-label="Hazır kısayol">
+         <option value="">Hazır tuşlar</option>
+         <option value="Numpad5">Numpad 5</option>
+         <option value="PrintScreen">Print Screen</option>
+         <option value="F8">F8</option>
+         <option value="CommandOrControl+Shift+2">Varsayılan</option>
+        </select>
+       </div>
+       <p id="shortcut-note" class="full notice" aria-live="polite" hidden></p>
+      </div>
+      <div class="row">
+       <div><label for="copy-select">Seçimi bırakınca kopyala</label><p>Çizim araçlarını açmadan görüntüyü panoya alır.</p></div>
+       <input type="checkbox" role="switch" class="switch" id="copy-select">
+      </div>
      </div>
     </section>
-    <section class="row">
-     <div><label for="language">Metin tanıma dili</label><p>Metin cihazda, çevrimdışı okunur.</p></div>
-     <select id="language">
-      <option value="both">Türkçe + İngilizce</option>
-      <option value="turkish">Türkçe</option>
-      <option value="english">İngilizce</option>
-     </select>
+    <section class="group" aria-labelledby="save-heading">
+     <h2 id="save-heading">Kaydetme</h2>
+     <div class="card">
+      <div class="row">
+       <div><h3>Kayıt klasörü</h3><p>Kaydederken kullanılacak klasör.</p></div>
+       <button id="choose" type="button" class="secondary">Klasör seç…</button>
+       <div class="folder-detail">
+        <output id="folder-path">Sistem varsayılanı</output>
+        <button id="clear" type="button" class="quiet" hidden>Kaldır</button>
+       </div>
+      </div>
+      <div class="row">
+       <div><label for="quick-save">Doğrudan kaydet</label><p>Kaydet’e basınca dosya penceresi açılmaz.</p></div>
+       <input type="checkbox" role="switch" class="switch" id="quick-save" aria-describedby="quick-save-note">
+       <p id="quick-save-note" class="full notice" hidden>Doğrudan kaydetmek için önce bir kayıt klasörü seç.</p>
+      </div>
+      <div class="row">
+       <div><label for="format">Dosya biçimi</label><p>Kalite kaybı yoksa PNG, daha küçük dosya için JPEG.</p></div>
+       <select id="format"><option value="png">PNG</option><option value="jpeg">JPEG</option></select>
+       <div id="quality-row" class="full quality" hidden><label for="quality">JPEG kalitesi</label>
+        <input type="range" id="quality" min="50" max="100" step="1"><output id="quality-value" for="quality">%90</output>
+       </div>
+      </div>
+     </div>
+    </section>
+    <section class="group" aria-labelledby="ocr-heading">
+     <h2 id="ocr-heading">Metin tanıma</h2>
+     <div class="card"><div class="row">
+      <div><label for="language">OCR dili</label><p>Metin cihazda, çevrimdışı okunur.</p></div>
+      <select id="language"><option value="both">Türkçe + İngilizce</option><option value="turkish">Türkçe</option><option value="english">İngilizce</option></select>
+     </div></div>
     </section>
    </fieldset>
    <footer>
-    <div class="actions">
-     <button id="reset" class="quiet" type="button" disabled>Varsayılana dön</button>
-     <button id="save" class="primary" type="submit" disabled>Uygula</button>
-    </div>
+    <div class="actions"><button id="reset" class="quiet" type="button" disabled>Varsayılana dön</button>
+     <button id="save" class="primary" type="submit" disabled>Uygula</button></div>
     <p id="status" role="status" aria-live="polite"></p>
    </footer>
   </form>

@@ -23,7 +23,7 @@ Bir alan seç, gerekiyorsa işaretle, sonra panoya kopyala ya da PNG olarak kayd
 
 Bu bir geliştirme önizlemesi. Test paketleri imzasızdır; test edilen makineler dışında, özellikle farklı DPI’lı ekranlarda ve ARM64 Windows’ta, uyumluluk henüz doğrulanmadı.
 
-Menü çubuğundaki veya sistem tepsisindeki **Ayarlar…** menüsünden yakalama tuşunu, PNG kayıt klasörünü ve OCR dilini seçebilirsin.
+Menü çubuğundaki veya sistem tepsisindeki **Ayarlar…** menüsünden tek tuş veya tuş birleşimi kaydedebilir (ör. Numpad 5), seçim biter bitmez panoya kopyalamayı açabilir, kayıt klasörü ve PNG/JPEG biçimini seçebilir, kaydetme penceresini atlayabilir ve OCR dilini değiştirebilirsin.
 
 ## Kullanım
 
@@ -31,7 +31,8 @@ Menü çubuğundaki veya sistem tepsisindeki **Ayarlar…** menüsünden yakalam
 | --- | --- |
 | Alan yakala | Windows: `Ctrl+Shift+2` · macOS: `⌘⇧2` · ya da sistem tepsisi/menü çubuğu |
 | Görüntüyü kopyala | **Kopyala** veya `Enter` |
-| PNG kaydet | **Kaydet** |
+| Görüntüyü kaydet | **Kaydet** veya `Ctrl/Cmd+S` |
+| Ekranın tamamını seç | `Ctrl/Cmd+A` |
 | Metni kopyala | **Metni al** |
 | Seçimden çık | `Esc` |
 

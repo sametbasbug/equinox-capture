@@ -27,7 +27,7 @@ These are development builds without distribution signatures. Mixed-DPI configur
 
 Drag inside the selection to move it, or drag the handles to resize it. The toolbar offers pen, arrow, line, rectangle, ellipse, text, pixelation, and undo.
 
-Open **Ayarlar…** from the tray or menu bar to choose the capture key, default PNG folder, and OCR language.
+Open **Ayarlar…** from the tray or menu bar to record a single key or a combination (e.g. Numpad 5), copy immediately after selecting, choose the save folder and PNG/JPEG format, skip the save dialog, or set the OCR language.
 
 ## Development
 

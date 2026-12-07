@@ -1,6 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod preferences;
+mod ocr;
 #[cfg(windows)]
 mod windows_keypad;
 #[cfg(windows)]
@@ -412,6 +413,7 @@ fn ocr_paths(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
 }
 
 fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>, language: OcrLanguage) -> Result<String, String> {
+    let png = ocr::prepare_image(png);
     let mut process = Command::new(bin);
     process
         // The Windows CLI uses narrow file APIs for its language models.
@@ -453,6 +455,7 @@ fn recognize(app: AppHandle, png: Vec<u8>) -> Result<String, String> {
     let (bin, data) =
         ocr_paths(&app).ok_or("Türkçe ve İngilizce OCR motoru bu kurulumda hazır değil.")?;
     let language = app.state::<Settings>().preferences().ocr_language;
+    let data = ocr::language_directory(&app, language)?.unwrap_or(data);
     let content = recognize_text(bin, data, png, language)?;
     if cfg!(debug_assertions) && std::env::var_os("EQUINOX_CAPTURE_DEMO").is_some() {
         return Ok(format!(
@@ -792,6 +795,17 @@ fn main() {
                     Ok(_) => std::process::exit(4),
                 }
             }
+            #[cfg(debug_assertions)]
+            if std::env::args_os().nth(1).is_some_and(|arg| arg == "--test-optional-ocr") {
+                let result = bundled_ocr_paths(app.handle())
+                    .ok_or_else(|| "Packaged resources not found.".to_string())
+                    .and_then(|(bin, _)| tauri::async_runtime::block_on(ocr::verify_optional_ocr(bin)));
+                if let Err(error) = result {
+                    eprintln!("{error}");
+                    std::process::exit(8);
+                }
+                std::process::exit(0);
+            }
             #[cfg(all(windows, debug_assertions))]
             if std::env::args_os().nth(1).is_some_and(|arg| arg == "--test-capture-preferences") {
                 if let Err(error) = preferences::verify_windows_preview(app.handle()) {
@@ -860,7 +874,9 @@ fn main() {
             capture_options,
             preferences::get_preferences,
             preferences::save_preferences,
-            preferences::choose_save_directory
+            preferences::choose_save_directory,
+            ocr::ocr_language_packs,
+            ocr::download_ocr_language
         ])
         .run(tauri::generate_context!())
         .expect("Equinox Capture could not start");

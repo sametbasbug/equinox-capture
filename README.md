@@ -27,6 +27,8 @@ Menü çubuğundaki veya sistem tepsisindeki **Ayarlar…** menüsünden tek tu�
 
 İstersen son seçilen alanı aynı ekran düzeninde yeniden açabilir veya görüntüye fare imlecini dahil edebilirsin. **Tam ekranı kaydet** için ayrı bir tuş atayıp kayıt klasörü seçtiğinde, imlecin bulunduğu ekran seçim penceresi açılmadan o klasöre kaydedilir. Arayüz dili (Türkçe veya İngilizce), OCR dilinden bağımsızdır.
 
+Türkçe ve İngilizce OCR hazır gelir. **Ayarlar → Metin tanıma → Dil paketleri** bölümünden Japonca, Korece, Basitleştirilmiş Çince veya Geleneksel Çinceyi indirip tanıma dili olarak seçebilirsin. İlk indirmeden sonra OCR çevrimdışı çalışır; görüntüler cihazdan çıkmaz.
+
 ## Kullanım
 
 Windows’ta Capture tepsi simgesine sol tıklamak alan seçiciyi açar; sağ tıklamak menüyü açar.
@@ -57,6 +59,6 @@ macOS’ta doğrudan kaynak koddan çalışırken, paketlenmiş motor yoksa yere
 
 Günlük geliştirmede `npm test` ve `npm run build` çalıştır. PR, Windows ve macOS derleme kontrollerini yapar. Windows için **Run workflow** varsayılan olarak portable paketi üretir. Kurulum dosyası ve kurulum/kaldırma testi gerektiğinde **Also build and test the NSIS installer** kutusunu işaretle. İlgili girdiler değiştiğinde `main` Windows derleme ve OCR önbelleklerini hazırlar; otomatik olarak paket yayımlamaz.
 
-OCR, [Tesseract](https://github.com/tesseract-ocr/tesseract) ve [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0) kullanıyor. Dil verilerinin lisansı [depoda](src-tauri/ocr/LICENSE); paketler motorun ve bağımlılıklarının bildirimlerini de içerir.
+OCR, [Tesseract](https://github.com/tesseract-ocr/tesseract) ve [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0) kullanıyor. Dil verilerinin lisansı [depoda](src-tauri/ocr/LICENSE); paketler motorun ve bağımlılıklarının bildirimlerini de içerir. İsteğe bağlı modeller [Tesseract’ın sabitlenmiş model kaynağından](https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd) alınır ve SHA-256 ile doğrulanır.
 
 Bir sorun bulduysan [issue aç](https://github.com/sametbasbug/equinox-capture/issues/new/choose). Sürüm veya derleme bağlantısını, işletim sistemini ve sorunu tekrar oluşturma adımlarını ekle.

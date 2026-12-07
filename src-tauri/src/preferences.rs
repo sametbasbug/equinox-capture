@@ -60,6 +60,12 @@ pub enum OcrLanguage {
     Both,
     Turkish,
     English,
+    Japanese,
+    Korean,
+    #[serde(rename = "chineseSimplified")]
+    ChineseSimplified,
+    #[serde(rename = "chineseTraditional")]
+    ChineseTraditional,
 }
 
 impl OcrLanguage {
@@ -68,6 +74,10 @@ impl OcrLanguage {
             Self::Both => "tur+eng",
             Self::Turkish => "tur",
             Self::English => "eng",
+            Self::Japanese => "jpn",
+            Self::Korean => "kor",
+            Self::ChineseSimplified => "chi_sim",
+            Self::ChineseTraditional => "chi_tra",
         }
     }
 }
@@ -180,7 +190,7 @@ pub struct SettingsSnapshot {
     fullscreen_shortcut_available: bool,
 }
 
-fn ensure_settings(window: &WebviewWindow) -> Result<(), String> {
+pub(crate) fn ensure_settings(window: &WebviewWindow) -> Result<(), String> {
     if window.label() != "settings" {
         return Err("Bu işlem yalnızca Ayarlar penceresinde kullanılabilir.".into());
     }
@@ -202,6 +212,7 @@ pub async fn save_preferences(
     preferences: Preferences,
 ) -> Result<SettingsSnapshot, String> {
     ensure_settings(&window)?;
+    crate::ocr::ensure_language_installed(&app, preferences.ocr_language)?;
     let language = window.state::<Settings>().preferences().interface_language;
     let l = move |tr, en| language.label(tr, en);
     let invalid = |_| l("Bu tuş kısayol olarak kullanılamıyor.", "This key cannot be used as a shortcut.");

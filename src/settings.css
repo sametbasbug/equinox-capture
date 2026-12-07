@@ -70,3 +70,7 @@ kbd { font: 650 10px ui-monospace, monospace; }
  .row { padding: 10px; column-gap: 9px; }
  .shortcut { max-width: 150px; }
 }
+
+#language { min-width: 0; max-width: 100%; }
+.pack-intro p { margin: 0; }
+[data-ocr-pack] button { min-width: 76px; }

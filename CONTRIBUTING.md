@@ -1,8 +1,6 @@
-# Contributing / Katkı rehberi
+# Contributing
 
 You can report a bug, suggest an improvement, fix documentation, or send a patch. Turkish and English are both welcome. Follow the [community guidelines](CODE_OF_CONDUCT.md). For larger changes, open an issue first so we can agree on the scope. For security reports, use [private reporting](SECURITY.md).
-
-Hata bildirimlerini, özellik önerilerini ve PR’ları Türkçe veya İngilizce yazabilirsin. Büyük değişikliklerden önce bir issue açıp kapsamı konuşalım. Yerel geliştirme komutları aşağıda.
 
 ## Run locally
 
@@ -39,5 +37,9 @@ Pull requests run CodeQL and lightweight documentation checks when relevant. Nat
 
 - Keep changes focused. Describe the user-visible behavior and include your verification commands.
 - For visual changes, provide a screenshot if it helps reviewers; redact private information.
-- Keep the Windows and macOS experience consistent where practical. Update Turkish and English text together.
+- Keep the Windows and macOS experience consistent where practical. Write repository documentation in English by default. Keep existing Turkish translations in sync when changing the English originals.
 - Contributions to the original project are accepted under [AGPL-3.0-only](LICENSE). Keep existing attribution and call out any new third-party code or assets with a separate license.
+
+## Türkçe
+
+Hata bildirimlerini, özellik önerilerini ve PR’ları Türkçe veya İngilizce yazabilirsin. Büyük değişikliklerden önce bir issue açıp kapsamı konuşalım. Yerel geliştirme komutları yukarıdaki “Run locally” bölümünde.

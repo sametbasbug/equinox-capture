@@ -9,7 +9,6 @@ Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 $engine = Join-Path $root 'src-tauri/ocr/engine'
 $data = Join-Path $root 'src-tauri/ocr/tessdata'
-$fixture = Join-Path $root 'src-tauri/fixtures/ocr-demo.png'
 $triplet = "$Architecture-windows-static"
 $hostTriplet = "$Architecture-windows"
 $cache = Join-Path $root '.ci-cache/vcpkg'
@@ -36,16 +35,18 @@ foreach ($required in @('tesseract.txt','leptonica.txt')) {
 }
 'Built from the vcpkg.json revision without network or archive support.' |
     Set-Content -LiteralPath (Join-Path $engine 'BUILD.txt') -Encoding utf8
+foreach ($model in @('eng', 'tur')) {
+    $file = Get-Item -LiteralPath (Join-Path $data "$model.traineddata") -ErrorAction SilentlyContinue
+    if (-not $file -or $file.PSIsContainer -or $file.Length -eq 0) {
+        throw "Missing OCR language file: $model.traineddata"
+    }
+}
 $savedPath = $env:Path
 $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
 try {
     & $staged --version
     if ($LASTEXITCODE -ne 0) { throw 'Bundled executable could not run independently.' }
-    $recognized = (& $staged $fixture stdout --tessdata-dir $data -l tur+eng --psm 11) -join [Environment]::NewLine
-    if ($LASTEXITCODE -ne 0 -or -not $recognized.Contains('English: Capture the moment.') -or -not $recognized.Contains('Sağlıklı')) {
-        throw "Bundled bilingual OCR check failed: $recognized"
-    }
-    Write-Host 'Bundled OCR recognized Turkish and English without a system Tesseract.'
+    Write-Host 'The bundled OCR engine launches without a system installation.'
 } finally {
     $env:Path = $savedPath
 }

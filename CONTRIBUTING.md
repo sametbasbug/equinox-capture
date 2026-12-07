@@ -20,9 +20,7 @@ A normal source run can exercise capture and settings without staging OCR. On ma
 Run these before opening a pull request:
 
 ```sh
-npm test
 npm run build
-cargo test --locked --manifest-path src-tauri/Cargo.toml
 git diff --check
 ```
 

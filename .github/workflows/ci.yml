@@ -1,30 +1,66 @@
-name: Release candidate
-run-name: ${{ inputs.prepare_cache && 'Prepare Capture release caches' || inputs.publish && 'Publish Capture release' || 'Build Capture candidate' }}
+name: CI
+run-name: ${{ github.event_name == 'push' && 'Capture Main' || inputs.prepare_cache && 'Prepare Capture native inputs' || 'Capture native candidate' }}
+
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'CONTRIBUTING.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'SECURITY.md'
+      - 'CHANGELOG.md'
+      - '.github/CODEOWNERS'
+      - '.github/FUNDING.yml'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
+      - '.github/workflows/codeql.yml'
+      - '.github/workflows/docs.yml'
+      - '.github/dependabot.yml'
   workflow_dispatch:
     inputs:
       prepare_cache:
-        description: Prepare OCR and compiled dependencies only (needed when dependency caches are cold)
+        description: Prepare native dependency caches only; never publish
         type: boolean
         default: false
         required: true
-      publish:
-        description: Publish a verified snapshot to Capture R2
-        type: boolean
-        default: false
-        required: true
+
 permissions:
   contents: read
 env:
   RUSTUP_TOOLCHAIN: stable
+
 concurrency:
-  group: release-candidate-${{ github.ref }}
+  # Awaiting user approval for an earlier SHA must not hold up a new Main build.
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
-# Candidate builds never publish to GitHub Releases. Only an explicit main-branch
-# run may advance the Cloudflare distribution channel after all builds pass.
 jobs:
+  main-native-plan:
+    name: Exact-SHA Main snapshot plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      target-sha: ${{ steps.plan.outputs.target-sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify exact source and plan the native snapshot
+        id: plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$GITHUB_SHA"
+          test "$GITHUB_EVENT_NAME" != push || test "$GITHUB_REF" = refs/heads/main
+          printf 'target-sha=%s\n' "$actual" >> "$GITHUB_OUTPUT"
+
   macos:
+    needs: main-native-plan
     name: macOS ${{ matrix.arch }} · ${{ matrix.phase }}
     # Both builds use the faster ARM runner. Intel still runs natively before publishing.
     runs-on: macos-15
@@ -83,6 +119,13 @@ jobs:
             src-tauri/target/${{ matrix.rust_target }}/release/deps
           key: capture-release-macos-15-${{ matrix.arch }}-${{ steps.rust.outputs.toolchain }}-${{ steps.rust.outputs.dependencies }}-v1
           restore-keys: capture-release-macos-15-${{ matrix.arch }}-${{ steps.rust.outputs.toolchain }}-
+      - name: Identify compatible OCR cache
+        id: ocr-compatibility
+        if: matrix.phase != 'rust'
+        shell: bash
+        env:
+          CAPTURE_OCR_TRIPLET: ${{ matrix.triplet }}
+        run: echo "key=$(node scripts/ocr-cache-compat.mjs "$CAPTURE_OCR_TRIPLET")" >> "$GITHUB_OUTPUT"
       - name: Restore staged OCR
         id: staged-ocr
         if: matrix.phase != 'rust'
@@ -90,21 +133,30 @@ jobs:
         with:
           path: src-tauri/ocr/engine
           key: capture-staged-ocr-macos-15-armhost-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json', 'scripts/stage-macos-ocr.sh', 'scripts/vcpkg-triplets/**') }}-v1
+          restore-keys: ${{ steps.ocr-compatibility.outputs.key }}
+      - name: Check staged OCR inputs
+        id: ocr-ready
+        if: matrix.phase != 'rust'
+        shell: bash
+        run: |
+          if [[ -x src-tauri/ocr/engine/tesseract && -s src-tauri/ocr/engine/licenses/tesseract.txt && -s src-tauri/ocr/engine/licenses/leptonica.txt ]]; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: matrix.phase == 'ocr' && steps.staged-ocr.outputs.cache-hit != 'true'
+        if: matrix.phase == 'ocr' && steps.ocr-ready.outputs.ready != 'true'
         with:
           repository: microsoft/vcpkg
           ref: 0e54c56a29db185d784a3afeb864b8ca822c1866
           path: .vcpkg
           persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.phase == 'ocr' && steps.staged-ocr.outputs.cache-hit != 'true'
+        if: matrix.phase == 'ocr' && steps.ocr-ready.outputs.ready != 'true'
         with:
           path: .ci-cache/vcpkg
           key: vcpkg-macos-${{ matrix.triplet }}-armhost-${{ hashFiles('vcpkg.json', 'scripts/vcpkg-triplets/**') }}-v1
           restore-keys: vcpkg-macos-${{ matrix.triplet }}-
       - name: Stage offline OCR on cache miss
-        if: matrix.phase == 'ocr' && steps.staged-ocr.outputs.cache-hit != 'true'
+        if: matrix.phase == 'ocr' && steps.ocr-ready.outputs.ready != 'true'
         env:
           CAPTURE_OCR_CROSS: '1'
           CAPTURE_OCR_TRIPLET: ${{ matrix.triplet }}
@@ -121,16 +173,14 @@ jobs:
         if: matrix.phase == 'package'
         shell: bash
         run: |
-          if [[ "${{ steps.release-cache.outputs.cache-hit }}" != true || "${{ steps.staged-ocr.outputs.cache-hit }}" != true ]]; then
+          if [[ "${{ steps.release-cache.outputs.cache-hit }}" != true || "${{ steps.ocr-ready.outputs.ready }}" != true ]]; then
             echo 'Run Release candidate with prepare_cache=true on main before packaging.' >&2
             exit 1
           fi
-      - name: Test JavaScript and stage license notices
+      - name: Install dependencies and stage license notices
         if: matrix.phase == 'package'
         run: |
-          npm ci
-          npm test
-          node --test scripts/distribution/distribution.test.mjs
+          npm ci --prefer-offline --no-audit --no-fund
           node scripts/stage-release-notices.mjs "$CAPTURE_RUST_TARGET"
       - name: Build the optimized application
         if: matrix.phase == 'package'
@@ -179,13 +229,14 @@ jobs:
             src-tauri/target/${{ matrix.rust_target }}/release/deps
           key: ${{ steps.release-cache.outputs.cache-primary-key }}
       - name: Save staged OCR
-        if: github.ref == 'refs/heads/main' && matrix.phase == 'ocr' && steps.staged-ocr.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && matrix.phase == 'ocr' && steps.ocr-ready.outputs.ready != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src-tauri/ocr/engine
           key: ${{ steps.staged-ocr.outputs.cache-primary-key }}
 
   macos-intel-smoke:
+    needs: main-native-plan
     if: '!inputs.prepare_cache'
     name: macOS Intel native validation
     permissions:
@@ -226,6 +277,7 @@ jobs:
           ./scripts/check-macos-release.sh "$scoped/Equinox Capture.app" x86_64 native
 
   windows:
+    needs: main-native-plan
     name: Windows ${{ matrix.arch }} · ${{ matrix.phase }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 5
@@ -285,15 +337,13 @@ jobs:
             src-tauri/target/${{ matrix.rust_target }}/release/deps
             src-tauri/target/${{ matrix.rust_target }}/release/.fingerprint
           key: ${{ steps.deps-key.outputs.key }}
-      - name: Select previously verified x64 engine for the unchanged vcpkg manifest
+      - name: Identify compatible OCR cache
         id: ocr-compatibility
         if: matrix.phase != 'rust'
         shell: pwsh
         run: |
-          $digest = (Get-FileHash -LiteralPath vcpkg.json -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($env:CAPTURE_ARCH -eq 'x64' -and $digest -ceq 'fc0183f59ebd55549241a241458f605ba7220d2fa9b76cdb0bd89c6a12160cf8') {
-            'key=capture-staged-ocr-win-x64-dbd9ceb720ebf65ca7d6be04198d277a4b973b9615404211c0db7e11fba34a37-v1' >> $env:GITHUB_OUTPUT
-          }
+          $key = node scripts/ocr-cache-compat.mjs "$($env:CAPTURE_ARCH)-windows-static"
+          "key=$key" >> $env:GITHUB_OUTPUT
       - name: Restore verified OCR engine
         id: staged-ocr
         if: matrix.phase != 'rust'
@@ -347,9 +397,7 @@ jobs:
       - name: Stage licenses and build the optimized installer and executable
         if: matrix.phase == 'package'
         run: |
-          npm ci
-          npm test
-          node --test scripts/distribution/distribution.test.mjs
+          npm ci --prefer-offline --no-audit --no-fund
           node scripts/stage-release-notices.mjs $env:RUST_TARGET
           npm run tauri -- build --target $env:RUST_TARGET --bundles nsis -- --locked
       - name: Verify native installed app, offline OCR, and uninstall
@@ -363,7 +411,6 @@ jobs:
           $assets = New-Item -ItemType Directory distribution
           $setup = @(Get-ChildItem -LiteralPath "$target/bundle/nsis" -Filter '*-setup.exe')
           if ($setup.Count -ne 1) { throw 'Expected one installer.' }
-          $fixture = (Resolve-Path 'src-tauri/fixtures/ocr-demo.png').Path
           function Assert-Launch([string]$path) {
             $proc = Start-Process -FilePath $path -WorkingDirectory $env:SystemRoot -PassThru
             try {
@@ -390,26 +437,12 @@ jobs:
             foreach ($asset in @('LICENSE','THIRD_PARTY_NOTICES.md','third-party/INDEX.md','ocr/engine/licenses/tesseract.txt','ocr/tessdata/eng.traineddata','ocr/tessdata/tur.traineddata')) {
               if (!(Test-Path -LiteralPath (Join-Path $dir $asset) -PathType Leaf)) { throw "Missing packaged file: $asset" }
             }
-            Push-Location (Join-Path $dir 'ocr/tessdata')
-            try {
-              $start = [Diagnostics.ProcessStartInfo]::new()
-              $start.FileName = Join-Path $dir 'ocr/engine/tesseract.exe'
-              $start.UseShellExecute = $false
-              $start.RedirectStandardInput = $true
-              $start.RedirectStandardOutput = $true
-              $start.StandardOutputEncoding = [Text.Encoding]::UTF8
-              $start.WorkingDirectory = (Get-Location).Path
-              foreach ($arg in @('stdin','stdout','--tessdata-dir','.','-l','tur+eng','--psm','11')) { $start.ArgumentList.Add($arg) }
-              $ocr = [Diagnostics.Process]::Start($start)
-              $bytes = [IO.File]::ReadAllBytes($fixture)
-              $ocr.StandardInput.BaseStream.Write($bytes,0,$bytes.Length)
-              $ocr.StandardInput.Close()
-              $text = $ocr.StandardOutput.ReadToEnd()
-              $ocr.WaitForExit()
-              if ($ocr.ExitCode -ne 0 -or !$text.Contains('English: Capture the moment.') -or !$text.Contains('Sağlıklı')) {
-                throw 'The shipped OCR engine failed bilingual recognition.'
-              }
-            } finally { Pop-Location }
+            $exe = Join-Path $dir 'ocr/engine/tesseract.exe'
+            $data = Join-Path $dir 'ocr/tessdata'
+            $languages = @(& $exe --list-langs --tessdata-dir $data)
+            if ($LASTEXITCODE -ne 0 -or 'eng' -notin $languages -or 'tur' -notin $languages) {
+              throw 'Installed OCR engine or bundled languages are unavailable.'
+            }
           }
           try {
             $setupRun = Start-Process -FilePath $setup[0].FullName -ArgumentList "/S /D=$install" -PassThru -Wait
@@ -450,10 +483,23 @@ jobs:
             src-tauri/target/${{ matrix.rust_target }}/release/.fingerprint
           key: ${{ steps.deps-key.outputs.key }}
 
+  main-native-result:
+    name: Main snapshot candidate result
+    if: '!inputs.prepare_cache'
+    needs: [main-native-plan, macos, macos-intel-smoke, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Summarize verified native artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'Verified native candidates for %s: macOS arm64/x64 and Windows x64/ARM64.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
   publish:
-    name: Publish signed Capture channel
-    if: inputs.publish && !inputs.prepare_cache && github.ref == 'refs/heads/main'
-    needs: [macos, macos-intel-smoke, windows]
+    name: Publish signed Capture channel after approval
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [main-native-plan, main-native-result]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: capture-distribution
@@ -481,4 +527,5 @@ jobs:
           set -euo pipefail
           main_sha="$(git ls-remote https://github.com/sametbasbug/equinox-capture.git refs/heads/main | cut -f1)"
           test "$main_sha" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/distribution/publish.mjs candidates

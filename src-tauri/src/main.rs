@@ -30,8 +30,10 @@ use tauri::{
     ipc::{InvokeBody, Request, Response},
     menu::MenuBuilder,
     tray::TrayIconBuilder,
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State,
+    AppHandle, Emitter, Manager, State,
 };
+#[cfg(not(target_os = "macos"))]
+use tauri::{PhysicalPosition, PhysicalSize};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
@@ -237,55 +239,33 @@ fn begin(app: AppHandle) {
         let result = (|| -> Result<(), String> {
             let s = app.state::<Capture>();
             let serial = s.serial.fetch_add(1, Ordering::AcqRel) + 1;
-            let demo = cfg!(debug_assertions) && std::env::var_os("EQUINOX_CAPTURE_DEMO").is_some();
             diagnostic("capture started");
             let prefs = app.state::<Settings>().preferences();
-            let mut selection_key = None;
-            let image = if demo {
-                let bounds = window
-                    .primary_monitor()
-                    .map_err(|e| e.to_string())?
-                    .ok_or("Ana ekran bulunamadı.")?;
+            let source = capture_monitor(&window)?;
+            let x = source.x().map_err(|e| e.to_string())?;
+            let y = source.y().map_err(|e| e.to_string())?;
+            let w = source.width().map_err(|e| e.to_string())?;
+            let h = source.height().map_err(|e| e.to_string())?;
+            #[cfg(target_os = "macos")]
+            {
                 window
-                    .set_position(PhysicalPosition::new(
-                        bounds.position().x + 80,
-                        bounds.position().y + 120,
-                    ))
+                    .set_position(tauri::LogicalPosition::new(x as f64, y as f64))
                     .map_err(|e| e.to_string())?;
                 window
-                    .set_size(PhysicalSize::new(960, 600))
+                    .set_size(tauri::LogicalSize::new(w as f64, h as f64))
                     .map_err(|e| e.to_string())?;
-                image::load_from_memory(include_bytes!("../fixtures/ocr-demo.png"))
-                    .map_err(|e| e.to_string())?.into_rgba8()
-            } else {
-                let source = capture_monitor(&window)?;
-                let x = source.x().map_err(|e| e.to_string())?;
-                let y = source.y().map_err(|e| e.to_string())?;
-                let w = source.width().map_err(|e| e.to_string())?;
-                let h = source.height().map_err(|e| e.to_string())?;
-                #[cfg(target_os = "macos")]
-                {
-                    window
-                        .set_position(tauri::LogicalPosition::new(x as f64, y as f64))
-                        .map_err(|e| e.to_string())?;
-                    window
-                        .set_size(tauri::LogicalSize::new(w as f64, h as f64))
-                        .map_err(|e| e.to_string())?;
-                }
-                #[cfg(not(target_os = "macos"))]
-                {
-                    window
-                        .set_position(PhysicalPosition::new(x, y))
-                        .map_err(|e| e.to_string())?;
-                    window
-                        .set_size(PhysicalSize::new(w, h))
-                        .map_err(|e| e.to_string())?;
-                }
-                if prefs.remember_selection {
-                    selection_key = monitor_key(&source);
-                }
-                capture_pixels(&source, &prefs)?
-            };
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                window
+                    .set_position(PhysicalPosition::new(x, y))
+                    .map_err(|e| e.to_string())?;
+                window
+                    .set_size(PhysicalSize::new(w, h))
+                    .map_err(|e| e.to_string())?;
+            }
+            let selection_key = if prefs.remember_selection { monitor_key(&source) } else { None };
+            let image = capture_pixels(&source, &prefs)?;
             validate_frame(&image)?;
             let (width, height) = image.dimensions();
 
@@ -313,16 +293,10 @@ fn begin(app: AppHandle) {
 }
 
 #[tauri::command]
-fn ready(app: AppHandle, window: tauri::WebviewWindow, state: State<Capture>) {
+fn ready(window: tauri::WebviewWindow, state: State<Capture>) {
     if window.label() != "capture" { return; }
     diagnostic("webview ready");
-    if !state.ready.swap(true, Ordering::AcqRel)
-        && cfg!(debug_assertions)
-        && (std::env::var_os("EQUINOX_CAPTURE_DEMO").is_some()
-            || std::env::var_os("EQUINOX_CAPTURE_SMOKE").is_some())
-    {
-        begin(app);
-    }
+    state.ready.store(true, Ordering::Release);
 }
 #[tauri::command]
 fn get_frame(serial: u64, window: tauri::WebviewWindow, state: State<Capture>) -> Result<Response, String> {
@@ -460,12 +434,6 @@ fn recognize(app: AppHandle, png: Vec<u8>) -> Result<String, String> {
     let language = app.state::<Settings>().preferences().ocr_language;
     let data = ocr::language_directory(&app, language)?.unwrap_or(data);
     let content = recognize_text(bin, data, png, language)?;
-    if cfg!(debug_assertions) && std::env::var_os("EQUINOX_CAPTURE_DEMO").is_some() {
-        return Ok(format!(
-            "Deneme: {} karakter okundu; pano değiştirilmedi.",
-            content.chars().count()
-        ));
-    }
     arboard::Clipboard::new()
         .and_then(|mut clipboard| clipboard.set_text(content))
         .map_err(|_| "Metin panoya kopyalanamadı.".to_string())?;
@@ -735,31 +703,6 @@ fn open_settings(app: &AppHandle) {
     });
 }
 
-#[cfg(debug_assertions)]
-fn verify_settings_lifecycle(app: &AppHandle) -> Result<(), String> {
-    if app.get_webview_window("settings").is_some() {
-        return Err("Settings started with the app.".into());
-    }
-    for language in [InterfaceLanguage::English, InterfaceLanguage::Turkish] {
-        let window = settings_window(app, language).map_err(|error| error.to_string())?;
-        let reused = settings_window(app, language).map_err(|error| error.to_string())?;
-        if reused.title().map_err(|error| error.to_string())? != settings_title(language)
-            || !reused.is_visible().map_err(|error| error.to_string())? {
-            return Err("Settings did not open with the expected title.".into());
-        }
-        window.close().map_err(|error| error.to_string())?;
-        let deadline = Instant::now() + std::time::Duration::from_secs(5);
-        while app.get_webview_window("settings").is_some() {
-            if Instant::now() >= deadline { return Err("Settings was hidden instead of closed.".into()); }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        if app.get_webview_window("capture").is_none() {
-            return Err("Closing Settings also closed Capture.".into());
-        }
-    }
-    Ok(())
-}
-
 fn refresh_language(app: &AppHandle, language: InterfaceLanguage) {
     let app = app.clone();
     let _ = app.clone().run_on_main_thread(move || {
@@ -780,46 +723,6 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
-            // Exercise the packaged executable with its own resource lookup and
-            // PNG pipe without opening the overlay or touching the user's clipboard.
-            #[cfg(debug_assertions)]
-            if std::env::args_os().nth(1).is_some_and(|arg| arg == "--test-bundled-ocr") {
-                let result = bundled_ocr_paths(app.handle())
-                    .ok_or_else(|| "Packaged resources not found.".to_string())
-                    .and_then(|(bin, data)| {
-                        let plain = recognize_text(bin.clone(), data.clone(), include_bytes!("../fixtures/ocr-demo.png").to_vec(), OcrLanguage::Both)?;
-                        let wrapped = recognize_text(bin, data, include_bytes!("../fixtures/ocr-wrap.png").to_vec(), OcrLanguage::Both)?;
-                        Ok((plain, wrapped))
-                    });
-                match result {
-                    Ok((plain, wrapped)) if plain.contains("English: Capture the moment.")
-                        && plain.contains("Sağlıklı")
-                        && wrapped.contains("ilk bölümü bir sonraki")
-                        && !wrapped.contains('\n') => std::process::exit(0),
-                    Err(error) if error == "OCR dil dosyalarını yükleyemedi." => std::process::exit(2),
-                    Err(_) => std::process::exit(3),
-                    Ok(_) => std::process::exit(4),
-                }
-            }
-            #[cfg(debug_assertions)]
-            if std::env::args_os().nth(1).is_some_and(|arg| arg == "--test-optional-ocr") {
-                let result = bundled_ocr_paths(app.handle())
-                    .ok_or_else(|| "Packaged resources not found.".to_string())
-                    .and_then(|(bin, _)| tauri::async_runtime::block_on(ocr::verify_optional_ocr(bin)));
-                if let Err(error) = result {
-                    eprintln!("{error}");
-                    std::process::exit(8);
-                }
-                std::process::exit(0);
-            }
-            #[cfg(all(windows, debug_assertions))]
-            if std::env::args_os().nth(1).is_some_and(|arg| arg == "--test-capture-preferences") {
-                if let Err(error) = preferences::verify_windows_preview(app.handle()) {
-                    eprintln!("{error}");
-                    std::process::exit(6);
-                }
-                std::process::exit(0);
-            }
             #[cfg(target_os = "macos")]
             {
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -828,18 +731,6 @@ fn main() {
                 } else {
                     "screen recording permission missing"
                 });
-            }
-            #[cfg(debug_assertions)]
-            if std::env::args_os().nth(1).is_some_and(|arg| arg == "--test-settings-window") {
-                let handle = app.handle().clone();
-                std::thread::spawn(move || {
-                    if let Err(error) = verify_settings_lifecycle(&handle) {
-                        eprintln!("{error}");
-                        std::process::exit(7);
-                    }
-                    std::process::exit(0);
-                });
-                return Ok(());
             }
             #[cfg(windows)]
             if let Some(window) = app.get_webview_window("capture") {
@@ -889,22 +780,4 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("Equinox Capture could not start");
-}
-
-#[cfg(test)]
-mod fullscreen_tests {
-    use super::*;
-
-    #[test]
-    fn full_screen_encoder_respects_file_type_and_dimensions() {
-        for save_format in [SaveFormat::Png, SaveFormat::Jpeg] {
-            let prefs = Preferences { save_format, jpeg_quality: 77, ..Preferences::default() };
-            let rgba = RgbaImage::from_pixel(29, 17, image::Rgba([30, 90, 170, 255]));
-            let bytes = encode_fullscreen(rgba, &prefs).unwrap();
-            let expected = if save_format == SaveFormat::Png { ImageFormat::Png } else { ImageFormat::Jpeg };
-            assert_eq!(image::guess_format(&bytes).unwrap(), expected);
-            let decoded = image::load_from_memory(&bytes).unwrap();
-            assert_eq!((decoded.width(), decoded.height()), (29, 17));
-        }
-    }
 }

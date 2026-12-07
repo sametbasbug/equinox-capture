@@ -1,6 +1,6 @@
 # Capture managed distribution
 
-Capture publishes to its own Cloudflare R2 bucket, not GitHub Releases. When Rust/toolchain or OCR dependencies change, run **Release candidate → prepare_cache** on main once; it prepares those two sets independently in parallel. The timed packaging run reads only ready caches, not cold native dependencies. On a warm cache, rerun without preparation and select **publish** on main. The administrator runs **Release candidate** from main with **publish** checked. Unchecked runs build and test without storage credentials. The workflow only exposes publication secrets to the main-only `capture-distribution` environment, after smoke tests on Windows x64/ARM64 and both Mac architectures. CI also checks the downloader on Windows PowerShell and macOS without changing platform settings.
+Capture follows Equinox Local's workflow structure. Applicable pull requests run CodeQL, with a text-only Docs check for documentation changes. There is no committed test suite. When app changes reach main, CI prepares exact-SHA native candidates. Publication to Capture's Cloudflare R2 bucket waits for Samet Başbuğ's review in the main-only Capture deployment environment. It does not publish to GitHub Releases. Manual CI runs are candidate-only. If a toolchain or OCR dependency changes, use CI's `prepare_cache` option on main to prepare those two sets in parallel; the package path uses verified caches and does not rebuild cold dependencies.
 
 ## Release integrity
 

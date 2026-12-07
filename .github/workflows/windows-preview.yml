@@ -114,7 +114,7 @@ jobs:
             throw 'The preferences smoke test timed out.'
           }
           if ($app.ExitCode -ne 0) { throw "The preferences smoke test failed: $($app.ExitCode)" }
-          Write-Host 'Windows accepted unmodified Numpad 5; preferences round-tripped and quick save did not overwrite a file.'
+          Write-Host 'Windows accepted both unmodified Numpad 5 registrations (Num Lock on and off); preferences round-tripped and quick save preserved the earlier file.'
       - name: Verify NSIS install, bundled OCR, and uninstall
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh

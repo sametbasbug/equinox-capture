@@ -1,6 +1,8 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod preferences;
+#[cfg(windows)]
+mod windows_keypad;
 use preferences::{OcrLanguage, Preferences, SaveFormat, Settings};
 
 use image::{DynamicImage, ImageFormat, RgbaImage};
@@ -25,7 +27,7 @@ use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State,
 };
 use tauri_plugin_dialog::DialogExt;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const MAX_PNG: usize = 48 * 1024 * 1024;
 
@@ -479,14 +481,41 @@ fn ensure_capture(window: &tauri::WebviewWindow) -> Result<(), String> {
     }
 }
 
-fn register_capture_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), String> {
+fn activate_capture_shortcut(app: &AppHandle) {
+    if !app.get_webview_window("settings").is_some_and(|window| window.is_focused().unwrap_or(false)) {
+        begin(app.clone());
+    }
+}
+
+fn register_primary_shortcut(app: &AppHandle, shortcut: Shortcut) -> Result<(), String> {
     app.global_shortcut().on_shortcut(shortcut, |app, _, event| {
-        if event.state() == ShortcutState::Pressed
-            && !app.get_webview_window("settings").is_some_and(|window| window.is_focused().unwrap_or(false))
-        {
-            begin(app.clone());
+        if event.state() == ShortcutState::Pressed {
+            activate_capture_shortcut(app);
         }
     }).map_err(|error| error.to_string())
+}
+
+fn register_capture_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), String> {
+    let key = shortcut.parse::<Shortcut>().map_err(|error| error.to_string())?;
+    #[cfg(windows)]
+    windows_keypad::set_alias(app, &key, true)?;
+    if let Err(error) = register_primary_shortcut(app, key) {
+        #[cfg(windows)]
+        let _ = windows_keypad::set_alias(app, &key, false);
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn unregister_capture_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), String> {
+    let key = shortcut.parse::<Shortcut>().map_err(|error| error.to_string())?;
+    app.global_shortcut().unregister(key).map_err(|error| error.to_string())?;
+    #[cfg(windows)]
+    if let Err(error) = windows_keypad::set_alias(app, &key, false) {
+        let _ = register_primary_shortcut(app, key);
+        return Err(error);
+    }
+    Ok(())
 }
 
 fn main() {

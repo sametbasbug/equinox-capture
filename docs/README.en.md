@@ -12,9 +12,9 @@ Select a region, mark it up, copy it, or save it as PNG or JPEG. **Copy text** r
 
 ![Region selection and annotation toolbar on a sample desktop](capture-preview.png)
 
-## Download
+## Install
 
-Prebuilt downloads for Windows and macOS are currently unavailable. The source code remains public; see the [contribution guide](../CONTRIBUTING.md) for local build instructions.
+[Installation guide](install.md) for Windows x64 and macOS (Apple Silicon and Intel). Use the same command to update an existing installation.
 
 ## Quick start
 

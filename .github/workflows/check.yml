@@ -21,6 +21,7 @@ permissions:
   contents: read
 jobs:
   check:
+    timeout-minutes: 5
     strategy:
       matrix:
         os: [macos-15, windows-2025]

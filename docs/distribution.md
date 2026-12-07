@@ -1,6 +1,6 @@
 # Capture managed distribution
 
-Capture publishes to its own Cloudflare R2 bucket, not GitHub Releases. The administrator runs **Release candidate** from main with **publish** checked. Unchecked runs build and test without storage credentials. The workflow only exposes publication secrets to the main-only `capture-distribution` environment, after smoke tests on Windows x64/ARM64 and both Mac architectures. CI also checks the downloader on Windows PowerShell and macOS without changing platform settings.
+Capture publishes to its own Cloudflare R2 bucket, not GitHub Releases. When Rust/toolchain or OCR dependencies change, run **Release candidate → prepare_cache** on main once; it prepares those two sets independently in parallel. The timed packaging run reads only ready caches, not cold native dependencies. On a warm cache, rerun without preparation and select **publish** on main. The administrator runs **Release candidate** from main with **publish** checked. Unchecked runs build and test without storage credentials. The workflow only exposes publication secrets to the main-only `capture-distribution` environment, after smoke tests on Windows x64/ARM64 and both Mac architectures. CI also checks the downloader on Windows PowerShell and macOS without changing platform settings.
 
 ## Release integrity
 

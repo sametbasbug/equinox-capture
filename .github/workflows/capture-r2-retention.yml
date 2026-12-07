@@ -20,10 +20,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   prune:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.display_title == 'Publish Capture release'))
     name: Protect current and previous snapshots
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     environment: capture-distribution
     env:
       CAPTURE_R2_ACCOUNT: ${{ vars.CAPTURE_R2_ACCOUNT }}

@@ -1,7 +1,13 @@
 name: Release candidate
+run-name: ${{ inputs.prepare_cache && 'Prepare Capture release caches' || inputs.publish && 'Publish Capture release' || 'Build Capture candidate' }}
 on:
   workflow_dispatch:
     inputs:
+      prepare_cache:
+        description: Prepare OCR and compiled dependencies only (needed when dependency caches are cold)
+        type: boolean
+        default: false
+        required: true
       publish:
         description: Publish a verified snapshot to Capture R2
         type: boolean
@@ -17,13 +23,15 @@ concurrency:
 # run may advance the Cloudflare distribution channel after all builds pass.
 jobs:
   macos:
-    name: macOS build ${{ matrix.arch }}
+    name: macOS ${{ matrix.arch }} · ${{ matrix.phase }}
     # Both builds use the faster ARM runner. Intel still runs natively before publishing.
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
+        arch: [arm64, x64]
+        phase: ${{ fromJSON(inputs.prepare_cache && '["ocr","rust"]' || '["package"]') }}
         include:
           - arch: arm64
             machine: arm64
@@ -58,6 +66,7 @@ jobs:
           echo "dependencies=$(node scripts/release-cache-key.mjs)" >> "$GITHUB_OUTPUT"
       - name: Restore optimized Rust dependencies
         id: release-cache
+        if: matrix.phase != 'ocr'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -74,40 +83,58 @@ jobs:
           restore-keys: capture-release-macos-15-${{ matrix.arch }}-${{ steps.rust.outputs.toolchain }}-
       - name: Restore staged OCR
         id: staged-ocr
+        if: matrix.phase != 'rust'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src-tauri/ocr/engine
           key: capture-staged-ocr-macos-15-armhost-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json', 'scripts/stage-macos-ocr.sh', 'scripts/vcpkg-triplets/**') }}-v1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.staged-ocr.outputs.cache-hit != 'true'
+        if: matrix.phase == 'ocr' && steps.staged-ocr.outputs.cache-hit != 'true'
         with:
           repository: microsoft/vcpkg
           ref: 0e54c56a29db185d784a3afeb864b8ca822c1866
           path: .vcpkg
           persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.staged-ocr.outputs.cache-hit != 'true'
+        if: matrix.phase == 'ocr' && steps.staged-ocr.outputs.cache-hit != 'true'
         with:
           path: .ci-cache/vcpkg
           key: vcpkg-macos-${{ matrix.triplet }}-armhost-${{ hashFiles('vcpkg.json', 'scripts/vcpkg-triplets/**') }}-v1
           restore-keys: vcpkg-macos-${{ matrix.triplet }}-
       - name: Stage offline OCR on cache miss
-        if: steps.staged-ocr.outputs.cache-hit != 'true'
+        if: matrix.phase == 'ocr' && steps.staged-ocr.outputs.cache-hit != 'true'
         env:
           CAPTURE_OCR_CROSS: '1'
           CAPTURE_OCR_TRIPLET: ${{ matrix.triplet }}
         run: |
           ./.vcpkg/bootstrap-vcpkg.sh -disableMetrics
           ./scripts/stage-macos-ocr.sh "$PWD/.vcpkg/vcpkg" "$RUNNER_TEMP/capture-vcpkg-installed" "$CAPTURE_OCR_TRIPLET"
+      - name: Prepare optimized Rust dependencies without bundle resources
+        if: matrix.phase == 'rust' && steps.release-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          node scripts/prepare-cargo-cache.mjs
+          cargo +stable build --release --locked --manifest-path src-tauri/Cargo.toml --target "$CAPTURE_RUST_TARGET" --features custom-protocol
+      - name: Admit only prepared production inputs
+        if: matrix.phase == 'package'
+        shell: bash
+        run: |
+          if [[ "${{ steps.release-cache.outputs.cache-hit }}" != true || "${{ steps.staged-ocr.outputs.cache-hit }}" != true ]]; then
+            echo 'Run Release candidate with prepare_cache=true on main before packaging.' >&2
+            exit 1
+          fi
       - name: Test JavaScript and stage license notices
+        if: matrix.phase == 'package'
         run: |
           npm ci
           npm test
           node --test scripts/distribution/distribution.test.mjs
           node scripts/stage-release-notices.mjs "$CAPTURE_RUST_TARGET"
       - name: Build the optimized application
+        if: matrix.phase == 'package'
         run: npm run tauri -- build --target "$CAPTURE_RUST_TARGET" --bundles app -- --locked
       - name: Validate and archive the production app
+        if: matrix.phase == 'package'
         shell: bash
         run: |
           set -euo pipefail
@@ -123,7 +150,8 @@ jobs:
           archive="distribution/equinox-capture-${version}-macos-${CAPTURE_ARCH}.zip"
           ditto -c -k --keepParent "$scoped" "$archive"
           unzip -tq "$archive"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: matrix.phase == 'package'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-macos-${{ matrix.arch }}
           path: distribution/*.zip
@@ -131,10 +159,10 @@ jobs:
           if-no-files-found: error
           retention-days: 2
       - name: Drop workspace outputs from the dependency cache
-        if: github.ref == 'refs/heads/main' && steps.release-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && matrix.phase == 'rust' && steps.release-cache.outputs.cache-hit != 'true'
         run: node scripts/prune-release-cache.mjs "$CAPTURE_RUST_TARGET"
       - name: Save optimized Rust dependencies
-        if: github.ref == 'refs/heads/main' && steps.release-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && matrix.phase == 'rust' && steps.release-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -149,13 +177,14 @@ jobs:
             src-tauri/target/${{ matrix.rust_target }}/release/deps
           key: ${{ steps.release-cache.outputs.cache-primary-key }}
       - name: Save staged OCR
-        if: github.ref == 'refs/heads/main' && steps.staged-ocr.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && matrix.phase == 'ocr' && steps.staged-ocr.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src-tauri/ocr/engine
           key: ${{ steps.staged-ocr.outputs.cache-primary-key }}
 
   macos-intel-smoke:
+    if: '!inputs.prepare_cache'
     name: macOS Intel native validation
     needs: macos
     runs-on: macos-15-intel
@@ -180,12 +209,14 @@ jobs:
           ./scripts/check-macos-release.sh "$scoped/Equinox Capture.app" x86_64 native
 
   windows:
-    name: Windows ${{ matrix.arch }}
+    name: Windows ${{ matrix.arch }} · ${{ matrix.phase }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
+        arch: [arm64, x64]
+        phase: ${{ fromJSON(inputs.prepare_cache && '["ocr","rust"]' || '["package"]') }}
         include:
           - os: windows-2025
             arch: x64
@@ -208,14 +239,13 @@ jobs:
           node-version: '26'
           architecture: ${{ matrix.arch }}
           cache: npm
-      - name: Prepare Rust and JavaScript
+      - name: Prepare the Rust target
+        if: matrix.phase != 'ocr'
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
           rustup target add $env:RUST_TARGET
-          npm ci
-          npm test
-          node --test scripts/distribution/distribution.test.mjs
       - name: Compute release dependency cache key
+        if: matrix.phase != 'ocr'
         id: deps-key
         shell: pwsh
         run: |
@@ -224,6 +254,7 @@ jobs:
           "key=capture-release-deps-windows-$($env:RUST_TARGET)-$rust-$lock-v1" >> $env:GITHUB_OUTPUT
       - name: Restore compiled release dependencies
         id: release-deps
+        if: matrix.phase != 'ocr'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -239,34 +270,53 @@ jobs:
           key: ${{ steps.deps-key.outputs.key }}
       - name: Restore verified OCR engine
         id: staged-ocr
+        if: matrix.phase != 'rust'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src-tauri/ocr/engine
           key: capture-staged-ocr-win-${{ matrix.arch }}-${{ hashFiles('vcpkg.json', 'scripts/stage-windows-ocr.ps1', 'scripts/vcpkg-triplets/*windows-static.cmake') }}-v1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.staged-ocr.outputs.cache-hit != 'true'
+        if: matrix.phase == 'ocr' && steps.staged-ocr.outputs.cache-hit != 'true'
         with:
           repository: microsoft/vcpkg
           ref: 0e54c56a29db185d784a3afeb864b8ca822c1866
           path: .vcpkg
           persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.staged-ocr.outputs.cache-hit != 'true'
+        if: matrix.phase == 'ocr' && steps.staged-ocr.outputs.cache-hit != 'true'
         with:
           path: .ci-cache/vcpkg
           key: vcpkg-windows-${{ matrix.arch }}-static-${{ hashFiles('vcpkg.json', 'scripts/vcpkg-triplets/*windows-static.cmake') }}-v1
       - name: Stage and verify offline OCR if needed
-        if: steps.staged-ocr.outputs.cache-hit != 'true'
+        if: matrix.phase == 'ocr' && steps.staged-ocr.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           & ./.vcpkg/bootstrap-vcpkg.bat -disableMetrics
           if ($LASTEXITCODE -ne 0) { throw 'vcpkg bootstrap failed' }
           ./scripts/stage-windows-ocr.ps1 -Architecture $env:CAPTURE_ARCH -VcpkgExecutable './.vcpkg/vcpkg.exe' -InstallDirectory (Join-Path $env:RUNNER_TEMP 'capture-vcpkg-installed')
-      - name: Stage licenses and build the optimized installer and executable
+      - name: Prepare optimized Rust dependencies without bundle resources
+        if: matrix.phase == 'rust' && steps.release-deps.outputs.cache-hit != 'true'
+        shell: pwsh
         run: |
+          node scripts/prepare-cargo-cache.mjs
+          cargo +stable build --release --locked --manifest-path src-tauri/Cargo.toml --target $env:RUST_TARGET --features custom-protocol
+      - name: Admit only prepared production inputs
+        if: matrix.phase == 'package'
+        shell: pwsh
+        run: |
+          if ('${{ steps.release-deps.outputs.cache-hit }}' -ne 'true' -or '${{ steps.staged-ocr.outputs.cache-hit }}' -ne 'true') {
+            throw 'Run Release candidate with prepare_cache=true on main before packaging.'
+          }
+      - name: Stage licenses and build the optimized installer and executable
+        if: matrix.phase == 'package'
+        run: |
+          npm ci
+          npm test
+          node --test scripts/distribution/distribution.test.mjs
           node scripts/stage-release-notices.mjs $env:RUST_TARGET
           npm run tauri -- build --target $env:RUST_TARGET --bundles nsis -- --locked
       - name: Verify native installed app, offline OCR, and uninstall
+        if: matrix.phase == 'package'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -336,7 +386,8 @@ jobs:
             } else { throw 'The installer did not create an uninstaller.' }
           }
           Copy-Item -LiteralPath $setup[0].FullName -Destination "$assets/equinox-capture-$version-windows-$($env:CAPTURE_ARCH)-setup.exe"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: matrix.phase == 'package'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-windows-${{ matrix.arch }}
           path: distribution/*-setup.exe
@@ -344,10 +395,10 @@ jobs:
           if-no-files-found: error
           retention-days: 2
       - name: Remove application build products from saved dependency cache
-        if: github.ref == 'refs/heads/main' && steps.release-deps.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && matrix.phase == 'rust' && steps.release-deps.outputs.cache-hit != 'true'
         run: node scripts/prune-release-cache.mjs "$env:RUST_TARGET"
       - name: Save compiled release dependencies
-        if: github.ref == 'refs/heads/main' && steps.release-deps.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && matrix.phase == 'rust' && steps.release-deps.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -364,10 +415,10 @@ jobs:
 
   publish:
     name: Publish signed Capture channel
-    if: inputs.publish && github.ref == 'refs/heads/main'
+    if: inputs.publish && !inputs.prepare_cache && github.ref == 'refs/heads/main'
     needs: [macos, macos-intel-smoke, windows]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     environment: capture-distribution
     concurrency:
       group: equinox-capture-r2-mutation

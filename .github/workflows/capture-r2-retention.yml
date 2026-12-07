@@ -1,0 +1,43 @@
+name: Prune Capture R2 snapshots
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Delete only the candidates found by preflight
+        type: boolean
+        required: true
+        default: false
+  workflow_run:
+    workflows: [Release candidate]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '43 3 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: equinox-capture-r2-mutation
+  cancel-in-progress: false
+jobs:
+  prune:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    name: Protect current and previous snapshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: capture-distribution
+    env:
+      CAPTURE_R2_ACCOUNT: ${{ vars.CAPTURE_R2_ACCOUNT }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.CAPTURE_R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.CAPTURE_R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - name: Inventory and verify protected R2 objects
+        run: node scripts/distribution/retention.mjs
+      - name: Delete obsolete Capture snapshots
+        if: github.event_name != 'workflow_dispatch' || inputs.apply
+        run: node scripts/distribution/retention.mjs --apply

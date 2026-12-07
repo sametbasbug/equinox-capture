@@ -20,7 +20,8 @@ const defaults: Preferences = {
 };
 const native = isTauri(), mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const fields = $<HTMLFieldSetElement>('fields'), preset = $<HTMLSelectElement>('preset');
+const fields = $<HTMLFieldSetElement>('fields');
+const presets = {shortcut:$<HTMLSelectElement>('preset'),fullscreenShortcut:$<HTMLSelectElement>('preset-fullscreen')};
 const buttons = {shortcut:$<HTMLButtonElement>('record'),fullscreenShortcut:$<HTMLButtonElement>('record-fullscreen')};
 const notes = {shortcut:$('shortcut-note'),fullscreenShortcut:$('fullscreen-note')};
 const clearFullscreen = $<HTMLButtonElement>('clear-fullscreen');
@@ -31,7 +32,10 @@ const remember = $<HTMLInputElement>('remember'), cursor = $<HTMLInputElement>('
 const save = $<HTMLButtonElement>('save'), reset = $<HTMLButtonElement>('reset'), clear = $<HTMLButtonElement>('clear');
 const path = $<HTMLOutputElement>('folder-path'), status = $('status');
 
-if (mac) preset.querySelector('option[value="PrintScreen"]')?.remove();
+if (mac) for (const select of Object.values(presets)) {
+ select.querySelector('option[value="PrintScreen"]')?.remove();
+ select.querySelector('option[value="Insert"]')?.remove();
+}
 let loaded = false, busy = false, recording: ShortcutField|null = null, attemptedQuickSave = false;
 let shortcutAvailable = true, fullscreenShortcutAvailable = false;
 let saved = {...defaults}, draft = {...defaults};
@@ -55,8 +59,8 @@ function renderShortcut(field: ShortcutField) {
  });
  const available=field==='shortcut'?shortcutAvailable:fullscreenShortcutAvailable;
  const conflict=!!draft.fullscreenShortcut && draft.fullscreenShortcut===draft.shortcut;
- const note = isRecording ? 'İptal etmek için Esc. Numpad tuşları üst sıradan ayrı kaydedilir.' :
-  field==='fullscreenShortcut' && conflict ? 'İki işlem için farklı kısayollar seç.' :
+ const note = isRecording ? 'İptal etmek için Esc.' :
+  field==='fullscreenShortcut' && conflict ? 'Bu tuş alan seçmeye atanmış. Tam ekrana taşımak için alan kısayolunu değiştir.' :
   field==='fullscreenShortcut' && key && !draft.saveDirectory ? 'Bu kısayol için bir kayıt klasörü seç.' :
   !available && key && key===saved[field] ? 'Bu kısayol kullanılamıyor. Farklı bir tuş seçebilirsin.' :
   key && grabsTypingKey(key) ? 'Bu tuş tek başına atandığı için diğer uygulamalardaki normal işlevini devralabilir.' : '';
@@ -109,13 +113,14 @@ for (const field of ['shortcut','fullscreenShortcut'] as const) {
  const record=buttons[field];
  record.addEventListener('click',()=>{recording=recording===field?null:field;render();});
  record.addEventListener('blur',()=>{if(recording===field){recording=null;render();}});
+ const preset=presets[field];
+ preset.addEventListener('change',()=>{
+  if(preset.value){recording=null;edit({[field]:preset.value});}
+  preset.value='';
+ });
 }
 window.addEventListener('keydown',recordKey,true);
 window.addEventListener('keyup',recordKey,true);
-preset.addEventListener('change',()=>{
- if(preset.value)edit({shortcut:preset.value});
- preset.value='';
-});
 clearFullscreen.addEventListener('click',()=>edit({fullscreenShortcut:null}));
 language.addEventListener('change',()=>edit({ocrLanguage:language.value as OcrLanguage}));
 interfaceLanguage.addEventListener('change',()=>edit({interfaceLanguage:interfaceLanguage.value as InterfaceLanguage}));

@@ -327,6 +327,13 @@ pub fn verify_windows_preview(app: &AppHandle) -> Result<(), String> {
     crate::unregister_shortcut(app, "Insert", true)?;
     crate::unregister_shortcut(app, &prefs.shortcut, false)?;
     alias_result?;
+
+    // Exercise the move from area capture to full screen with the same key.
+    // Both native reservations must be reusable for the second action.
+    crate::register_shortcut(app, &prefs.shortcut, true)?;
+    let alias_result = crate::windows_keypad::verify_alias_is_reserved();
+    crate::unregister_shortcut(app, &prefs.shortcut, true)?;
+    alias_result?;
     let jpeg = crate::encode_fullscreen(image::RgbaImage::new(19, 13), &prefs)?;
     assert_eq!(image::load_from_memory(&jpeg).map_err(|e| e.to_string())?.width(), 19);
 

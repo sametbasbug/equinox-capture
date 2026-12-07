@@ -2,6 +2,7 @@
 
 mod preferences;
 mod ocr;
+mod ocr_layout;
 #[cfg(windows)]
 mod windows_keypad;
 #[cfg(windows)]
@@ -421,6 +422,7 @@ fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>, language: OcrLangua
         .current_dir(data)
         .args(["stdin", "stdout", "--tessdata-dir", "."])
         .args(["-l", language.tesseract(), "--psm", "11"])
+        .args(["-c", "tessedit_create_tsv=1", "-c", "tessedit_create_txt=1"])
         .env("OMP_THREAD_LIMIT", "2")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -444,7 +446,7 @@ fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>, language: OcrLangua
         return Err(format!("OCR işlemi görüntüyü işleyemedi (kod: {code})."));
     }
     written.map_err(|_| "Görüntü OCR motoruna gönderilemedi.")?;
-    let content = String::from_utf8_lossy(&result.stdout).trim().to_string();
+    let content = ocr_layout::reflow(&String::from_utf8_lossy(&result.stdout));
     if content.is_empty() {
         return Err("Seçimde okunabilir metin bulunamadı.".into());
     }
@@ -784,12 +786,15 @@ fn main() {
                 let result = bundled_ocr_paths(app.handle())
                     .ok_or_else(|| "Packaged resources not found.".to_string())
                     .and_then(|(bin, data)| {
-                        recognize_text(bin, data, include_bytes!("../fixtures/ocr-demo.png").to_vec(), OcrLanguage::Both)
+                        let plain = recognize_text(bin.clone(), data.clone(), include_bytes!("../fixtures/ocr-demo.png").to_vec(), OcrLanguage::Both)?;
+                        let wrapped = recognize_text(bin, data, include_bytes!("../fixtures/ocr-wrap.png").to_vec(), OcrLanguage::Both)?;
+                        Ok((plain, wrapped))
                     });
                 match result {
-                    Ok(text) if text.contains("English: Capture the moment.") && text.contains("Sağlıklı") => {
-                        std::process::exit(0);
-                    }
+                    Ok((plain, wrapped)) if plain.contains("English: Capture the moment.")
+                        && plain.contains("Sağlıklı")
+                        && wrapped.contains("ilk bölümü bir sonraki")
+                        && !wrapped.contains('\n') => std::process::exit(0),
                     Err(error) if error == "OCR dil dosyalarını yükleyemedi." => std::process::exit(2),
                     Err(_) => std::process::exit(3),
                     Ok(_) => std::process::exit(4),

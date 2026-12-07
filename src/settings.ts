@@ -43,6 +43,32 @@ let message = '', messageError = false;
 const t = (str:string) => translate(draft.interfaceLanguage,str);
 const same = (a: Preferences,b: Preferences) => (Object.keys(defaults) as Array<keyof Preferences>).every(key=>a[key]===b[key]);
 
+const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+const panels = tabs.map(tab => $(tab.getAttribute('aria-controls')!));
+function showTab(index: number, focus = false) {
+ recording = null;
+ tabs.forEach((tab, i) => {
+  const selected = index === i;
+  tab.setAttribute('aria-selected', String(selected));
+  tab.tabIndex = selected ? 0 : -1;
+  panels[i].hidden = !selected;
+ });
+ fields.scrollTop = 0;
+ render();
+ if (focus) tabs[index].focus();
+}
+tabs.forEach((tab, index) => {
+ tab.addEventListener('click', () => showTab(index));
+ tab.addEventListener('keydown', e => {
+  const next = e.key === 'ArrowRight' ? (index + 1) % tabs.length
+   : e.key === 'ArrowLeft' ? (index - 1 + tabs.length) % tabs.length
+   : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1;
+  if (next < 0) return;
+  e.preventDefault();
+  showTab(next, true);
+ });
+});
+
 function showStatus(value: string, error = false) {
  message = value; messageError = error;
 }
@@ -85,12 +111,18 @@ function render() {
  path.title = draft.saveDirectory ?? '';
  clear.hidden = !draft.saveDirectory;
  clearFullscreen.hidden = !draft.fullscreenShortcut;
- const invalid = !!draft.fullscreenShortcut && (!draft.saveDirectory || draft.fullscreenShortcut===draft.shortcut);
+ const conflict = !!draft.fullscreenShortcut && draft.fullscreenShortcut===draft.shortcut;
+ const missingFolder = !!draft.fullscreenShortcut && !draft.saveDirectory;
+ const invalid = conflict || missingFolder;
  const available = shortcutAvailable && (!saved.fullscreenShortcut || fullscreenShortcutAvailable);
  save.disabled = !loaded || busy || !!recording || invalid || (same(draft,saved) && available);
  reset.disabled = !loaded || busy || same(draft, defaults);
  renderShortcut('shortcut');renderShortcut('fullscreenShortcut');
- status.textContent=t(message); status.dataset.tone=messageError?'error':'normal';
+ const warning = conflict ? 'Yakalama sekmesinde iki kısayol için farklı tuşlar seç.'
+  : missingFolder ? 'Tam ekran kısayolu için Kaydetme sekmesinden bir klasör seç.' : '';
+ const changed = loaded && !same(draft,saved);
+ status.textContent=t(message || (busy ? '' : warning || (changed ? 'Uygulanmamış değişiklikler' : '')));
+ status.dataset.tone=(messageError || (!message && !busy && !!warning))?'error':'normal';
 }
 function applySnapshot(s: Snapshot) {
  saved = {...s.preferences}; draft = {...saved};

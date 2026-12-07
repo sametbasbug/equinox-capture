@@ -3,6 +3,11 @@ export type InterfaceLanguage = 'turkish'|'english';
 const english = new Map<string,string>([
  ['Equinox Capture · Ayarlar','Equinox Capture · Settings'],
  ['Ayarlar','Settings'],['Capture tercihleri','Capture preferences'],
+ ['Ayar bölümleri','Settings sections'],['Kısayollar','Shortcuts'],['Seçim davranışı','Selection behavior'],
+ ['Dosya ve klasör','File and folder'],['Tanıma dili','Recognition language'],['Arayüz dili','Interface language'],
+ ['Yakalama sekmesinde iki kısayol için farklı tuşlar seç.','Choose different shortcuts in the Capture tab.'],
+ ['Tam ekran kısayolu için Kaydetme sekmesinden bir klasör seç.','Choose a folder in the Saving tab to use the full screen shortcut.'],
+ ['Uygulanmamış değişiklikler','Unapplied changes'],
  ['Yakalama','Capture'],['Alan seçme kısayolu','Area capture shortcut'],
  ['Tek tuş veya tuş birleşimi.','Use a single key or a combination.'],
  ['Genel kısayolu kaydet','Record area capture shortcut'],['Hazır alan kısayolu','Area shortcut presets'],['Hazır tam ekran kısayolu','Full screen shortcut presets'],

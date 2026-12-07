@@ -188,13 +188,28 @@ jobs:
   macos-intel-smoke:
     if: '!inputs.prepare_cache'
     name: macOS Intel native validation
-    needs: macos
+    permissions:
+      contents: read
+      actions: read
     runs-on: macos-15-intel
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Wait for the same-run Intel asset while other runners build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 36); do
+            found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "release-macos-x64" and .expired == false)] | length')
+            if [[ "$found" == 1 ]]; then exit 0; fi
+            sleep 5
+          done
+          echo 'Intel release artifact did not become available in time.' >&2
+          exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-macos-x64

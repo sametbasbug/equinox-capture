@@ -3,7 +3,6 @@
 <h1 align="center">Equinox Capture</h1>
 <p align="center">Windows ve macOS için sade, yerel ekran yakalama aracı.</p>
 <p align="center">
-  <a href="https://github.com/sametbasbug/equinox-capture/releases/tag/v0.1.0">İndir</a> ·
   <a href="docs/README.en.md">English</a> ·
   <a href="CONTRIBUTING.md">Katkı ver</a> ·
   <a href="LICENSE">AGPL-3.0</a>
@@ -15,14 +14,7 @@ Bir alan seç, işaretle, panoya kopyala veya PNG/JPEG olarak kaydet. **Metni al
 
 ## İndir
 
-[Equinox Capture v0.1.0](https://github.com/sametbasbug/equinox-capture/releases/tag/v0.1.0) sayfasında, **Assets** bölümünden cihazına uygun paketi seç. GitHub hesabı gerekmez.
-
-| Platform | Paket |
-|---|---|
-| Windows x64 | Kurulum dosyası veya taşınabilir ZIP. Taşınabilir sürümde ZIP’in tamamını çıkar ve uygulamayı çalıştır. Windows’ta WebView2 gerekir. |
-| macOS 14+ | İşlemcine uygun Apple Silicon (arm64) veya Intel (x64) ZIP’i. Arşivi aç ve uygulamayı Applications klasörüne taşı. İlk yakalamada Ekran Kaydı izni gerekir. |
-
-Windows ARM64 için ayrı paket yok. İlk sürüm, dağıtım sertifikasıyla imzalanmamış ve macOS’ta noter onayı almamıştır; işletim sistemi uyarı gösterebilir. Paketleri yalnızca yukarıdaki resmi GitHub sürümünden indir. SHA-256 özetleri sürüm dosyalarıyla birlikte verilir.
+Windows ve macOS için hazır indirme paketleri şu anda yayında değil. Kaynak kod açık kalıyor; yerel derleme için [katkı rehberine](CONTRIBUTING.md) bakabilirsin.
 
 ## Kullanım
 

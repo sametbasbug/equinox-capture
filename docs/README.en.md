@@ -3,7 +3,6 @@
 <h1 align="center">Equinox Capture</h1>
 <p align="center">A lightweight, local screenshot tool for Windows and macOS.</p>
 <p align="center">
-  <a href="https://github.com/sametbasbug/equinox-capture/releases/tag/v0.1.0">Download</a> ·
   <a href="../README.md">Türkçe</a> ·
   <a href="../CONTRIBUTING.md">Contribute</a> ·
   <a href="../LICENSE">AGPL-3.0</a>
@@ -15,14 +14,7 @@ Select a region, mark it up, copy it, or save it as PNG or JPEG. **Copy text** r
 
 ## Download
 
-Choose the package for your computer under **Assets** on the [Equinox Capture v0.1.0 release](https://github.com/sametbasbug/equinox-capture/releases/tag/v0.1.0). No GitHub account is required.
-
-| Platform | Package |
-|---|---|
-| Windows x64 | Installer or portable ZIP. For the portable build, extract the entire ZIP before launching. Windows needs WebView2. |
-| macOS 14+ | ZIP for Apple Silicon (arm64) or Intel (x64). Unzip and move the app to Applications. Grant Screen Recording permission on the first capture. |
-
-There is no separate Windows ARM64 build. This first release is not distribution-signed or notarized, so the operating system may display a warning. Download only from the official GitHub release above. SHA-256 checksums are included alongside the release assets.
+Prebuilt downloads for Windows and macOS are currently unavailable. The source code remains public; see the [contribution guide](../CONTRIBUTING.md) for local build instructions.
 
 ## Quick start
 

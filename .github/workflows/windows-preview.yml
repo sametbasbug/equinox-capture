@@ -151,6 +151,13 @@ jobs:
             throw "Portable OCR test failed (2: language files, 3: recognition failed, 4: text mismatch): $($app.ExitCode)"
           }
           Write-Host 'The portable executable recognized bilingual text from a Unicode install path.'
+          $app = Start-Process -FilePath $exe -ArgumentList '--test-optional-ocr' -PassThru -WindowStyle Hidden
+          if (-not $app.WaitForExit(90000)) {
+            $app.Kill()
+            throw 'The optional OCR test timed out.'
+          }
+          if ($app.ExitCode -ne 0) { throw "The optional OCR test failed: $($app.ExitCode)" }
+          Write-Host 'The packaged app downloaded, validated, and used all four optional OCR models.'
       - name: Verify native keypad registration and preference storage
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh

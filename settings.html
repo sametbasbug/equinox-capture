@@ -102,8 +102,19 @@
      <h2>Tanıma dili</h2>
      <div class="card"><div class="row">
       <div><label for="language">OCR dili</label><p>Metin cihazda, çevrimdışı okunur.</p></div>
-      <select id="language"><option value="both">Türkçe + İngilizce</option><option value="turkish">Türkçe</option><option value="english">İngilizce</option></select>
+      <select id="language"><option value="both">Türkçe + İngilizce</option><option value="turkish">Türkçe</option><option value="english">İngilizce</option>
+       <option value="japanese" disabled hidden>Japonca</option><option value="korean" disabled hidden>Korece</option>
+       <option value="chineseSimplified" disabled hidden>Basitleştirilmiş Çince</option><option value="chineseTraditional" disabled hidden>Geleneksel Çince</option>
+      </select>
      </div></div>
+     <h2>Dil paketleri</h2>
+     <div class="card" id="ocr-packs">
+      <div class="row pack-intro"><p>Bir kez indir, çevrimdışı kullan.</p></div>
+      <div class="row" data-ocr-pack="japanese"><div><h3>Japonca</h3><p class="pack-size"></p></div><button type="button">İndir</button></div>
+      <div class="row" data-ocr-pack="korean"><div><h3>Korece</h3><p class="pack-size"></p></div><button type="button">İndir</button></div>
+      <div class="row" data-ocr-pack="chineseSimplified"><div><h3>Basitleştirilmiş Çince</h3><p class="pack-size"></p></div><button type="button">İndir</button></div>
+      <div class="row" data-ocr-pack="chineseTraditional"><div><h3>Geleneksel Çince</h3><p class="pack-size"></p></div><button type="button">İndir</button></div>
+     </div>
     </section>
     <section class="group" id="panel-interface" role="tabpanel" aria-labelledby="tab-interface" tabindex="0" hidden>
      <h2>Uygulama dili</h2>

@@ -3,7 +3,9 @@ import {applyLanguage, translate, type InterfaceLanguage} from './i18n.ts';
 import {grabsTypingKey, keysForDisplay, recordShortcut} from './shortcut.ts';
 import './settings.css';
 
-type OcrLanguage = 'both' | 'turkish' | 'english';
+type DownloadLanguage = 'japanese' | 'korean' | 'chineseSimplified' | 'chineseTraditional';
+type OcrLanguage = 'both' | 'turkish' | 'english' | DownloadLanguage;
+type LanguagePack = {language: DownloadLanguage; bytes: number; installed: boolean};
 type Format = 'png' | 'jpeg';
 type ShortcutField = 'shortcut' | 'fullscreenShortcut';
 type Preferences = {
@@ -26,6 +28,10 @@ const buttons = {shortcut:$<HTMLButtonElement>('record'),fullscreenShortcut:$<HT
 const notes = {shortcut:$('shortcut-note'),fullscreenShortcut:$('fullscreen-note')};
 const clearFullscreen = $<HTMLButtonElement>('clear-fullscreen');
 const language = $<HTMLSelectElement>('language'), interfaceLanguage = $<HTMLSelectElement>('interface-language');
+const packRows = Array.from(document.querySelectorAll<HTMLElement>('[data-ocr-pack]'));
+let packs = new Map<DownloadLanguage,LanguagePack>();
+let downloading:DownloadLanguage|null = null;
+let packRefresh = 0;
 const format = $<HTMLSelectElement>('format'), quality = $<HTMLInputElement>('quality');
 const copySelect = $<HTMLInputElement>('copy-select'), quickSave = $<HTMLInputElement>('quick-save');
 const remember = $<HTMLInputElement>('remember'), cursor = $<HTMLInputElement>('cursor'), quickSaveNote = $('quick-save-note');
@@ -56,6 +62,7 @@ function showTab(index: number, focus = false) {
  fields.scrollTop = 0;
  render();
  if (focus) tabs[index].focus();
+ if (native && loaded && tabs[index].id==='tab-ocr') void refreshPacks();
 }
 tabs.forEach((tab, index) => {
  tab.addEventListener('click', () => showTab(index));
@@ -93,9 +100,44 @@ function renderShortcut(field: ShortcutField) {
  notes[field].textContent = t(note);
  notes[field].hidden = !note;
 }
+function renderPacks() {
+ const number = new Intl.NumberFormat(draft.interfaceLanguage==='turkish'?'tr':'en',{maximumFractionDigits:1});
+ for(const row of packRows){
+  const id=row.dataset.ocrPack as DownloadLanguage, pack=packs.get(id);
+  const button=row.querySelector('button')!, option=language.querySelector<HTMLOptionElement>('option[value="'+id+'"]')!;
+  const title=row.querySelector('h3')!.textContent!.trim();
+  option.disabled=!pack?.installed;
+  option.hidden=!pack?.installed && draft.ocrLanguage!==id;
+  button.disabled=!pack || !!downloading || pack.installed;
+  button.textContent=t(downloading===id?'İndiriliyor…':pack?.installed?'İndirildi':'İndir');
+  button.setAttribute('aria-label', title+': '+button.textContent);
+  row.querySelector('.pack-size')!.textContent=pack?number.format(pack.bytes/1_000_000)+' MB':'';
+ }
+}
+async function refreshPacks(){
+ if(downloading)return;
+ const request=++packRefresh;
+ try{
+  const result=await invoke<LanguagePack[]>('ocr_language_packs');
+  if(request===packRefresh)packs=new Map(result.map(pack=>[pack.language,pack]));
+ }catch(e){if(request===packRefresh)showStatus(String(e),true);}
+ render();
+}
+for(const row of packRows)row.querySelector('button')!.addEventListener('click',async()=>{
+ const id=row.dataset.ocrPack as DownloadLanguage;
+ if(downloading || !packs.has(id) || packs.get(id)?.installed)return;
+ if(!native){showStatus('Bu işlem masaüstü uygulamasında kullanılabilir.',true);render();return;}
+ packRefresh++;downloading=id;showStatus('');render();
+ try{
+  packs.set(id,await invoke<LanguagePack>('download_ocr_language',{language:id}));
+  showStatus('Dil indirildi. Yukarıdan seçip uygulayabilirsin.');
+ }catch(e){showStatus(String(e),true);}
+ finally{downloading=null;render();}
+});
 function render() {
  applyLanguage(draft.interfaceLanguage,document);
  fields.disabled = !loaded || busy;
+ renderPacks();
  language.value = draft.ocrLanguage;
  interfaceLanguage.value = draft.interfaceLanguage;
  format.value = draft.saveFormat;
@@ -190,7 +232,20 @@ async function load(){
  try{
   applySnapshot(native ? await invoke<Snapshot>('get_preferences') : mock(defaults));
   loaded=true;
+  if(native) await refreshPacks();
+  else {
+   const preview:LanguagePack[]=[
+   {language:'japanese',bytes:2471260,installed:false},
+   {language:'korean',bytes:1677415,installed:false},
+   {language:'chineseSimplified',bytes:2469156,installed:false},
+   {language:'chineseTraditional',bytes:2366642,installed:false},
+   ];
+   packs=new Map(preview.map(pack=>[pack.language,pack]));
+  }
  }catch(e){showStatus(String(e),true);}
  finally{render();}
 }
+window.addEventListener('focus',()=>{
+ if(native && loaded && !downloading && !$('panel-ocr').hidden)void refreshPacks();
+});
 void load();

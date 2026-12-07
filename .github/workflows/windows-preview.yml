@@ -115,6 +115,17 @@ jobs:
           }
           if ($app.ExitCode -ne 0) { throw "The preferences smoke test failed: $($app.ExitCode)" }
           Write-Host 'Windows accepted both unmodified Numpad 5 registrations (Num Lock on and off); preferences round-tripped and quick save preserved the earlier file.'
+      - name: Verify Settings opens on demand and closes
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          $exe = Join-Path (Resolve-Path 'windows-preview/portable') 'equinox-capture.exe'
+          $app = Start-Process -FilePath $exe -ArgumentList '--test-settings-window' -PassThru
+          if (-not $app.WaitForExit(30000)) {
+            $app.Kill()
+            throw 'The Settings window test timed out.'
+          }
+          if ($app.ExitCode -ne 0) { throw "The Settings window test failed: $($app.ExitCode)" }
       - name: Verify NSIS install, bundled OCR, and uninstall
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh

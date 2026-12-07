@@ -26,6 +26,7 @@
       },
       {
         "label": "settings",
+        "create": false,
         "title": "Equinox Capture · Ayarlar",
         "url": "settings.html",
         "width": 590,

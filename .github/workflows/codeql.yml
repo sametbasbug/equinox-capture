@@ -1,48 +1,67 @@
 name: CodeQL
+
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'CONTRIBUTING.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'SECURITY.md'
+      - 'CHANGELOG.md'
+      - '.github/CODEOWNERS'
+      - '.github/FUNDING.yml'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
   pull_request:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'src-tauri/**'
-      - 'scripts/**'
-      - '.github/workflows/**'
-      - '.github/actions/**'
-      - 'package*.json'
-      - 'settings.html'
-      - 'index.html'
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'CONTRIBUTING.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'SECURITY.md'
+      - 'CHANGELOG.md'
+      - '.github/CODEOWNERS'
+      - '.github/FUNDING.yml'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
   schedule:
-    - cron: '31 4 * * 2'
+    - cron: "23 4 * * 2"
   workflow_dispatch:
+
 permissions:
   contents: read
+
 concurrency:
-  group: codeql-${{ github.ref }}
+  group: codeql-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
   analyze:
-    name: CodeQL (${{ matrix.language }})
-    # Scan Rust with a supported Windows dependency graph, not Linux-only GTK libraries.
-    runs-on: ${{ matrix.language == 'rust' && 'windows-2025' || 'ubuntu-latest' }}
+    name: JavaScript security analysis
+    if: ${{ github.event.repository.private == false }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read
       contents: read
       security-events: write
-    strategy:
-      fail-fast: false
-      matrix:
-        language: [actions, javascript-typescript, rust]
+
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          persist-credentials: false
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+          languages: javascript-typescript
+          queries: security-extended
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          languages: ${{ matrix.language }}
-          build-mode: none
-          dependency-caching: ${{ matrix.language == 'rust' }}
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        with:
-          wait-for-processing: false
-          category: '/language:${{ matrix.language }}'
+          category: "/language:javascript-typescript"

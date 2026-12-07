@@ -11,4 +11,4 @@ First public release of Equinox Capture.
 - Turkish and English interface, grouped settings, and a new app icon.
 - Windows x64 installer and portable builds; Apple Silicon and Intel builds for macOS 14 or newer.
 
-The first public packages are not signed with a distribution certificate or notarized. See the [release page](https://github.com/sametbasbug/equinox-capture/releases/tag/v0.1.0) for downloads and checksums.
+Prebuilt packages are currently withdrawn while the installation experience is reviewed. The source tag remains published.

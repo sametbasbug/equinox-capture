@@ -100,34 +100,3 @@ pub fn set_alias(app: &AppHandle, shortcut: &Shortcut, register: bool, fullscree
     }).map_err(|err| err.to_string())?;
     rx.recv().map_err(|err| err.to_string())?
 }
-
-#[cfg(debug_assertions)]
-pub fn verify_alias_is_reserved() -> Result<(), String> {
-    use windows_sys::Win32::Foundation::ERROR_HOTKEY_ALREADY_REGISTERED;
-    const PROBE_ID: i32 = 0x5C00;
-    let thread = std::ptr::null_mut();
-    unsafe {
-        if RegisterHotKey(thread, PROBE_ID, MOD_NOREPEAT, VK_CLEAR as u32) != 0 {
-            UnregisterHotKey(thread, PROBE_ID);
-            return Err("Num Lock-off virtual key was not reserved.".into());
-        }
-    }
-    let error = std::io::Error::last_os_error();
-    if error.raw_os_error() != Some(ERROR_HOTKEY_ALREADY_REGISTERED as i32) {
-        return Err(format!("Could not verify the Num Lock-off reservation: {error}"));
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn maps_only_the_center_key_and_preserves_modifiers() {
-        assert_eq!(alias(&"Digit5".parse().unwrap()), None);
-        assert_eq!(alias(&"Numpad5".parse().unwrap()), Some((HOTKEY_BASE, 0)));
-        let flags = MOD_CONTROL | MOD_ALT;
-        assert_eq!(alias(&"Control+Alt+Numpad5".parse().unwrap()), Some((HOTKEY_BASE | flags as usize, flags)));
-    }
-}

@@ -8,7 +8,7 @@ on:
         required: true
         default: false
   workflow_run:
-    workflows: [Release candidate]
+    workflows: [CI]
     types: [completed]
     branches: [main]
   schedule:
@@ -20,11 +20,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   prune:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.display_title == 'Publish Capture release'))
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.display_title == 'Capture Main'))
     name: Protect current and previous snapshots
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    environment: capture-distribution
+    environment: capture-retention
     env:
       CAPTURE_R2_ACCOUNT: ${{ vars.CAPTURE_R2_ACCOUNT }}
       AWS_ACCESS_KEY_ID: ${{ secrets.CAPTURE_R2_ACCESS_KEY_ID }}

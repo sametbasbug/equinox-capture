@@ -20,7 +20,7 @@ use std::{sync::mpsc::sync_channel, time::Duration};
 
 const TIMEOUT: Duration = Duration::from_secs(4);
 
-pub fn screenshot(monitor: &xcap::Monitor) -> Result<RgbaImage, String> {
+pub fn screenshot(monitor: &xcap::Monitor, include_cursor: bool) -> Result<RgbaImage, String> {
     if !ScreenCaptureAccess.preflight() && !ScreenCaptureAccess.request() {
         return Err("Ekran Kaydı izni yok. Sistem Ayarları → Gizlilik ve Güvenlik → Ekran ve Sistem Sesi Kaydı bölümünden Equinox Capture’a izin ver.".into());
     }
@@ -60,7 +60,7 @@ pub fn screenshot(monitor: &xcap::Monitor) -> Result<RgbaImage, String> {
         config = SCStreamConfiguration::new();
         config.setWidth((monitor_width as f32 * scale).round() as usize);
         config.setHeight((monitor_height as f32 * scale).round() as usize);
-        config.setShowsCursor(false);
+        config.setShowsCursor(include_cursor);
     }
     let (tx, rx) = sync_channel(1);
     let image_callback = RcBlock::new(move |raw: *mut CGImage, error: *mut NSError| {

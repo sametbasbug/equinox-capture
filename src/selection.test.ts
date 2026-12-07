@@ -1,3 +1,4 @@
+import {restoreSelection} from './selection.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {pixelBounds,rect,screenPoint} from './selection.ts';
@@ -20,4 +21,12 @@ test('raw frames require exactly four bytes per pixel and bounded dimensions', a
  assert.equal(validRgbaFrame(0,1080,0),false);
  assert.equal(validRgbaFrame(17000,2,136000),false);
  assert.equal(validRgbaFrame(10000,10000,400000000),false);
+});
+
+test('remembered area requires the same display layout, pixel size and valid bounds',()=>{
+ const data={key:'display-a:layout-1',width:1920,height:1080,area:{x:130,y:50,w:400,h:200}};
+ assert.deepEqual(restoreSelection(data,data.key,1920,1080),data.area);
+ assert.equal(restoreSelection(data,'display-a:layout-2',1920,1080),null);
+ assert.equal(restoreSelection(data,data.key,2560,1440),null);
+ assert.equal(restoreSelection({...data,area:{...data.area,x:1900}},data.key,1920,1080),null);
 });

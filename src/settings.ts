@@ -1,71 +1,96 @@
 import {invoke, isTauri} from '@tauri-apps/api/core';
+import {applyLanguage, translate, type InterfaceLanguage} from './i18n.ts';
 import {grabsTypingKey, keysForDisplay, recordShortcut} from './shortcut.ts';
 import './settings.css';
 
-type Language = 'both' | 'turkish' | 'english';
+type OcrLanguage = 'both' | 'turkish' | 'english';
 type Format = 'png' | 'jpeg';
+type ShortcutField = 'shortcut' | 'fullscreenShortcut';
 type Preferences = {
- shortcut: string; saveDirectory: string | null; ocrLanguage: Language;
+ shortcut: string; fullscreenShortcut: string | null;
+ rememberSelection: boolean; includeCursor: boolean; interfaceLanguage: InterfaceLanguage;
+ saveDirectory: string | null; ocrLanguage: OcrLanguage;
  copyOnSelect: boolean; quickSave: boolean; saveFormat: Format; jpegQuality: number;
 };
-type Snapshot = {preferences: Preferences; shortcutAvailable: boolean};
+type Snapshot = {preferences: Preferences; shortcutAvailable: boolean; fullscreenShortcutAvailable: boolean};
 const defaults: Preferences = {
- shortcut:'CommandOrControl+Shift+2',saveDirectory:null,ocrLanguage:'both',
+ shortcut:'CommandOrControl+Shift+2',fullscreenShortcut:null,rememberSelection:false,includeCursor:false,
+ interfaceLanguage:'turkish',saveDirectory:null,ocrLanguage:'both',
  copyOnSelect:false,quickSave:false,saveFormat:'png',jpegQuality:90,
 };
 const native = isTauri(), mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const fields = $<HTMLFieldSetElement>('fields'), preset = $<HTMLSelectElement>('preset');
-const record = $<HTMLButtonElement>('record'), shortcutNote = $('shortcut-note');
-const language = $<HTMLSelectElement>('language'), format = $<HTMLSelectElement>('format');
-const quality = $<HTMLInputElement>('quality'), copySelect = $<HTMLInputElement>('copy-select');
-const quickSave = $<HTMLInputElement>('quick-save'), quickSaveNote = $('quick-save-note');
+const buttons = {shortcut:$<HTMLButtonElement>('record'),fullscreenShortcut:$<HTMLButtonElement>('record-fullscreen')};
+const notes = {shortcut:$('shortcut-note'),fullscreenShortcut:$('fullscreen-note')};
+const clearFullscreen = $<HTMLButtonElement>('clear-fullscreen');
+const language = $<HTMLSelectElement>('language'), interfaceLanguage = $<HTMLSelectElement>('interface-language');
+const format = $<HTMLSelectElement>('format'), quality = $<HTMLInputElement>('quality');
+const copySelect = $<HTMLInputElement>('copy-select'), quickSave = $<HTMLInputElement>('quick-save');
+const remember = $<HTMLInputElement>('remember'), cursor = $<HTMLInputElement>('cursor'), quickSaveNote = $('quick-save-note');
 const save = $<HTMLButtonElement>('save'), reset = $<HTMLButtonElement>('reset'), clear = $<HTMLButtonElement>('clear');
 const path = $<HTMLOutputElement>('folder-path'), status = $('status');
 
 if (mac) preset.querySelector('option[value="PrintScreen"]')?.remove();
-let loaded = false, busy = false, shortcutAvailable = true, recording = false, attemptedQuickSave = false;
+let loaded = false, busy = false, recording: ShortcutField|null = null, attemptedQuickSave = false;
+let shortcutAvailable = true, fullscreenShortcutAvailable = false;
 let saved = {...defaults}, draft = {...defaults};
+let message = '', messageError = false;
+const t = (str:string) => translate(draft.interfaceLanguage,str);
 const same = (a: Preferences,b: Preferences) => (Object.keys(defaults) as Array<keyof Preferences>).every(key=>a[key]===b[key]);
 
-function showStatus(message: string, error = false) {
- status.textContent = message;
- status.dataset.tone = error ? 'error' : 'normal';
+function showStatus(value: string, error = false) {
+ message = value; messageError = error;
 }
-function renderShortcut() {
+function renderShortcut(field: ShortcutField) {
+ const record = buttons[field], key = draft[field];
+ const isRecording = recording===field;
  record.replaceChildren();
- record.setAttribute('aria-pressed',String(recording));
- if (recording) record.textContent = 'Tuşa bas…';
- else keysForDisplay(draft.shortcut,mac).forEach(label=>{
+ record.setAttribute('aria-pressed',String(isRecording));
+ if (isRecording) record.textContent = t('Tuşa bas…');
+ else if (!key) record.textContent = t('Tuş ata…');
+ else keysForDisplay(key,mac).forEach(label=>{
   const cap = document.createElement('kbd');
-  cap.textContent = label;
-  record.append(cap);
+  cap.textContent = label; record.append(cap);
  });
- const note = recording ? 'İptal etmek için Esc. Numpad tuşları üst sıradan ayrı kaydedilir.' :
-  !shortcutAvailable && draft.shortcut===saved.shortcut ? 'Bu kısayol kullanılamıyor. Farklı bir tuş seçebilirsin.' :
-  grabsTypingKey(draft.shortcut) ? 'Bu tuş tek başına atandığı için diğer uygulamalardaki normal işlevini devralabilir.' : '';
- shortcutNote.textContent = note;
- shortcutNote.hidden = !note;
+ const available=field==='shortcut'?shortcutAvailable:fullscreenShortcutAvailable;
+ const conflict=!!draft.fullscreenShortcut && draft.fullscreenShortcut===draft.shortcut;
+ const note = isRecording ? 'İptal etmek için Esc. Numpad tuşları üst sıradan ayrı kaydedilir.' :
+  field==='fullscreenShortcut' && conflict ? 'İki işlem için farklı kısayollar seç.' :
+  field==='fullscreenShortcut' && key && !draft.saveDirectory ? 'Bu kısayol için bir kayıt klasörü seç.' :
+  !available && key && key===saved[field] ? 'Bu kısayol kullanılamıyor. Farklı bir tuş seçebilirsin.' :
+  key && grabsTypingKey(key) ? 'Bu tuş tek başına atandığı için diğer uygulamalardaki normal işlevini devralabilir.' : '';
+ notes[field].textContent = t(note);
+ notes[field].hidden = !note;
 }
 function render() {
+ applyLanguage(draft.interfaceLanguage,document);
  fields.disabled = !loaded || busy;
  language.value = draft.ocrLanguage;
+ interfaceLanguage.value = draft.interfaceLanguage;
  format.value = draft.saveFormat;
  quality.value = String(draft.jpegQuality);
- $('quality-value').textContent = '%'+draft.jpegQuality;
+ $('quality-value').textContent = new Intl.NumberFormat(draft.interfaceLanguage==='turkish'?'tr':'en',{style:'percent'}).format(draft.jpegQuality/100);
  $('quality-row').hidden = draft.saveFormat !== 'jpeg';
  copySelect.checked = draft.copyOnSelect;
  quickSave.checked = draft.quickSave;
+ remember.checked = draft.rememberSelection;
+ cursor.checked = draft.includeCursor;
  quickSaveNote.hidden = !attemptedQuickSave;
- path.textContent = draft.saveDirectory ?? 'Sistem varsayılanı';
+ path.textContent = draft.saveDirectory ?? t('Sistem varsayılanı');
  path.title = draft.saveDirectory ?? '';
  clear.hidden = !draft.saveDirectory;
- save.disabled = !loaded || busy || recording || (same(draft,saved) && shortcutAvailable);
+ clearFullscreen.hidden = !draft.fullscreenShortcut;
+ const invalid = !!draft.fullscreenShortcut && (!draft.saveDirectory || draft.fullscreenShortcut===draft.shortcut);
+ const available = shortcutAvailable && (!saved.fullscreenShortcut || fullscreenShortcutAvailable);
+ save.disabled = !loaded || busy || !!recording || invalid || (same(draft,saved) && available);
  reset.disabled = !loaded || busy || same(draft, defaults);
- renderShortcut();
+ renderShortcut('shortcut');renderShortcut('fullscreenShortcut');
+ status.textContent=t(message); status.dataset.tone=messageError?'error':'normal';
 }
 function applySnapshot(s: Snapshot) {
- saved = {...s.preferences}; draft = {...saved}; shortcutAvailable = s.shortcutAvailable;
+ saved = {...s.preferences}; draft = {...saved};
+ shortcutAvailable = s.shortcutAvailable; fullscreenShortcutAvailable = s.fullscreenShortcutAvailable;
 }
 function edit(change: Partial<Preferences>) {
  draft = {...draft,...change};
@@ -74,25 +99,31 @@ function edit(change: Partial<Preferences>) {
 function recordKey(e:KeyboardEvent) {
  if (!recording || e.isComposing || e.repeat) return;
  if (e.type==='keyup' && e.code!=='PrintScreen') return;
- if (e.code==='Tab') {recording=false;render();return;}
- e.preventDefault();
- e.stopPropagation();
- if (e.code==='Escape') {recording=false;render();return;}
+ if (e.code==='Tab') {recording=null;render();return;}
+ e.preventDefault();e.stopPropagation();
+ if (e.code==='Escape') {recording=null;render();return;}
  const shortcut = recordShortcut(e);
- if (shortcut) {recording=false;edit({shortcut});}
+ if (shortcut) {const field=recording;recording=null;edit({[field]:shortcut});}
 }
-record.addEventListener('click',()=>{recording=!recording;render();});
-record.addEventListener('blur',()=>{if(recording){recording=false;render();}});
+for (const field of ['shortcut','fullscreenShortcut'] as const) {
+ const record=buttons[field];
+ record.addEventListener('click',()=>{recording=recording===field?null:field;render();});
+ record.addEventListener('blur',()=>{if(recording===field){recording=null;render();}});
+}
 window.addEventListener('keydown',recordKey,true);
 window.addEventListener('keyup',recordKey,true);
 preset.addEventListener('change',()=>{
  if(preset.value)edit({shortcut:preset.value});
  preset.value='';
 });
-language.addEventListener('change',()=>edit({ocrLanguage:language.value as Language}));
+clearFullscreen.addEventListener('click',()=>edit({fullscreenShortcut:null}));
+language.addEventListener('change',()=>edit({ocrLanguage:language.value as OcrLanguage}));
+interfaceLanguage.addEventListener('change',()=>edit({interfaceLanguage:interfaceLanguage.value as InterfaceLanguage}));
 format.addEventListener('change',()=>edit({saveFormat:format.value as Format}));
 quality.addEventListener('input',()=>edit({jpegQuality:Number(quality.value)}));
 copySelect.addEventListener('change',()=>edit({copyOnSelect:copySelect.checked}));
+remember.addEventListener('change',()=>edit({rememberSelection:remember.checked}));
+cursor.addEventListener('change',()=>edit({includeCursor:cursor.checked}));
 quickSave.addEventListener('change',()=>{
  attemptedQuickSave=quickSave.checked&&!draft.saveDirectory;
  if(attemptedQuickSave)render();else edit({quickSave:quickSave.checked});
@@ -102,24 +133,25 @@ clear.addEventListener('click',()=>edit({saveDirectory:null,quickSave:false}));
 $('choose').addEventListener('click', async () => {
  busy=true;render();
  try {
-  const selected=native ? await invoke<string|null>('choose_save_directory') : '/Örnekler/Yakalamalar';
+  const selected=native ? await invoke<string|null>('choose_save_directory') : '/Capture';
   if(selected){const enable=attemptedQuickSave;attemptedQuickSave=false;edit({saveDirectory:selected,quickSave:enable||draft.quickSave});}
  } catch(e) {showStatus(String(e),true);}
  finally {busy=false;render();}
 });
+const mock = (preferences: Preferences): Snapshot => ({preferences,shortcutAvailable:true,fullscreenShortcutAvailable:!!preferences.fullscreenShortcut});
 $('preferences').addEventListener('submit',async e=>{
  e.preventDefault();
  if(save.disabled)return;
  busy=true;showStatus('');render();
  try{
-  applySnapshot(native ? await invoke<Snapshot>('save_preferences',{preferences:draft}) : {preferences:draft,shortcutAvailable:true});
+  applySnapshot(native ? await invoke<Snapshot>('save_preferences',{preferences:draft}) : mock(draft));
   showStatus('Ayarlar kaydedildi.');
  }catch(e){showStatus(String(e),true);}
  finally{busy=false;render();}
 });
 async function load(){
  try{
-  applySnapshot(native ? await invoke<Snapshot>('get_preferences') : {preferences:defaults,shortcutAvailable:true});
+  applySnapshot(native ? await invoke<Snapshot>('get_preferences') : mock(defaults));
   loaded=true;
  }catch(e){showStatus(String(e),true);}
  finally{render();}

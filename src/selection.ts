@@ -20,3 +20,13 @@ export function validRgbaFrame(width:number,height:number,byteLength:number) {
  return Number.isInteger(width) && Number.isInteger(height) && width>0 && height>0
   && width<=16384 && height<=16384 && width*height<=64_000_000 && byteLength===width*height*4;
 }
+
+export function restoreSelection(value:unknown,key:string,width:number,height:number):Rect|null {
+ if(!value||typeof value!=='object')return null;
+ const stored=value as {key?:unknown;width?:unknown;height?:unknown;area?:Partial<Rect>};
+ if(stored.key!==key||stored.width!==width||stored.height!==height||!stored.area)return null;
+ const {x,y,w,h}=stored.area;
+ if(typeof x!=='number'||typeof y!=='number'||typeof w!=='number'||typeof h!=='number'||
+    ![x,y,w,h].every(Number.isInteger)||x<0||y<0||w<5||h<5||x+w>width||y+h>height)return null;
+ return {x,y,w,h};
+}

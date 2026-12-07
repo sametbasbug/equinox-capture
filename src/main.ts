@@ -1,6 +1,7 @@
 import {invoke, isTauri} from '@tauri-apps/api/core';
 import {listen} from '@tauri-apps/api/event';
-import {clamp,contains,pixelBounds,rect,screenPoint,validRgbaFrame,type Point,type Rect} from './selection.ts';
+import {clamp,contains,pixelBounds,rect,screenPoint,validRgbaFrame,restoreSelection,type Point,type Rect} from './selection.ts';
+import {applyLanguage, translate, type InterfaceLanguage} from './i18n.ts';
 import './style.css';
 
 const native = isTauri();
@@ -42,7 +43,16 @@ let drawId=0;
 type CaptureOptions = {copyOnSelect:boolean; saveFormat:'png'|'jpeg'; jpegQuality:number};
 const defaultOptions:CaptureOptions={copyOnSelect:false,saveFormat:'png',jpegQuality:90};
 let copyOnSelect=false;
-type FrameInfo={serial:number;width:number;height:number;copyOnSelect:boolean};
+type FrameInfo={serial:number;width:number;height:number;copyOnSelect:boolean;interfaceLanguage:InterfaceLanguage;selectionKey:string|null};
+let language:InterfaceLanguage='turkish', selectionKey:string|null=null;
+const storageKey='capture:last-selection:v1';
+const t=(text:string)=>translate(language,text);
+applyLanguage(language,document);
+function rememberArea(){
+ if(!selectionKey||!active||active.w<5||active.h<5)return;
+ try { localStorage.setItem(storageKey, JSON.stringify({key:selectionKey,width,height,area:pixelBounds(active,width,height)})); }
+ catch { /* Selection stays usable when storage is unavailable. */ }
+}
 
 function imagePoint(e:PointerEvent) {
  const view = frame.getBoundingClientRect();
@@ -105,14 +115,14 @@ function refresh() {
  queueDraw();
 }
 function say(message:string,stay=false) {
- notice.textContent=message;notice.classList.toggle('shown',!!message);
+ notice.textContent=t(message);notice.classList.toggle('shown',!!message);
  clearTimeout(notification);
  if(!stay)notification=window.setTimeout(()=>notice.classList.remove('shown'),2600);
 }
 function add(mark:Mark) {marks.push(mark);redo=[];}
 function addText(p:Point) {
  editing?.blur();
- const input=document.createElement('input');input.className='annotation-text';input.maxLength=180;input.placeholder='Metin…';input.setAttribute('aria-label','Eklenen metin');
+ const input=document.createElement('input');input.className='annotation-text';input.maxLength=180;input.placeholder=t('Metin…');input.setAttribute('aria-label',t('Eklenen metin'));
  const at=viewPoint(p);input.style.left=clamp(at.x,5,innerWidth-230)+'px';input.style.top=clamp(at.y,4,innerHeight-36)+'px';
  input.style.color=color.value;root.append(input);editing=input;
  let cancelled=false;
@@ -169,6 +179,7 @@ function finish(e:PointerEvent) {
  }
  if(anchor&&active&&(active.w<5||active.h<5))active=null;
  const autoCopy=!!(e.type==='pointerup'&&anchor&&active&&(copyOnSelect||e.ctrlKey||e.metaKey));
+ if(e.type==='pointerup'&&(anchor||move||resize))rememberArea();
  anchor=move=draft=resize=null;refresh();
  if(autoCopy)void output('copy');
 }
@@ -233,7 +244,7 @@ window.addEventListener('keydown',e=>{
  const key=e.key.toLowerCase();
  const id=mod?({c:'copy',s:'save',z:e.shiftKey?'redo':'undo',y:'redo'} as Record<string,string>)[key]:e.key==='Enter'?'copy':undefined;
  if(mod&&key==='a'&&ready&&!working&&!anchor&&!move&&!resize){
-  e.preventDefault(); active={x:0,y:0,w:width,h:height}; refresh(); return;
+  e.preventDefault(); active={x:0,y:0,w:width,h:height}; rememberArea(); refresh(); return;
  }
  if(id&&active){e.preventDefault();action(id);}
 });
@@ -243,14 +254,25 @@ function sizeFrame(w:number,h:number) {
  frame.width=overlay.width=w;
  frame.height=overlay.height=h;
 }
-function frameReady(){ready=true;reset();}
+function frameReady(){
+ ready=true;say('');reset();
+ if(!selectionKey)return;
+ try{
+  active=restoreSelection(JSON.parse(localStorage.getItem(storageKey)??'null'),selectionKey,width,height);
+  refresh();
+ }catch { /* Corrupt or unavailable state never blocks capture. */ }
+}
 if(native){
+ void listen('clear-remembered-selection',()=>{try{localStorage.removeItem(storageKey);}catch{/* unavailable */}});
  void listen<FrameInfo>('capture-frame',async ({payload:info})=>{
   try{
     const bytes=await invoke<ArrayBuffer>('get_frame',{serial:info.serial});
     if(!validRgbaFrame(info.width,info.height,bytes.byteLength))throw new Error('Ekran görüntüsü geçersiz.');
     sizeFrame(info.width,info.height);
     raster.putImageData(new ImageData(new Uint8ClampedArray(bytes),width,height),0,0);
+    language=info.interfaceLanguage;
+    applyLanguage(language,document);
+    selectionKey=info.selectionKey;
     copyOnSelect=info.copyOnSelect;
     frameReady();
     await invoke('show_capture',{serial:info.serial});

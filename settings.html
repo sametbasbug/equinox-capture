@@ -22,7 +22,7 @@
      <h2 id="capture-heading">Yakalama</h2>
      <div class="card">
       <div class="row">
-       <div><h3>Genel kısayol</h3><p>Tek tuş veya tuş birleşimi.</p></div>
+       <div><h3>Alan seçme kısayolu</h3><p>Tek tuş veya tuş birleşimi.</p></div>
        <div class="shortcut">
         <button id="record" type="button" aria-label="Genel kısayolu kaydet" aria-describedby="shortcut-note" aria-pressed="false"></button>
         <select id="preset" aria-label="Hazır kısayol">
@@ -34,6 +34,22 @@
         </select>
        </div>
        <p id="shortcut-note" class="full notice" aria-live="polite" hidden></p>
+      </div>
+      <div class="row">
+       <div><h3>Tam ekranı kaydet</h3><p>İmlecin bulunduğu ekranı seçim açmadan kaydeder.</p></div>
+       <div class="shortcut">
+        <button id="record-fullscreen" type="button" aria-label="Tam ekran kısayolunu kaydet" aria-describedby="fullscreen-note" aria-pressed="false"></button>
+        <button id="clear-fullscreen" type="button" class="quiet" hidden>Kaldır</button>
+       </div>
+       <p id="fullscreen-note" class="full notice" aria-live="polite" hidden></p>
+      </div>
+      <div class="row">
+       <div><label for="remember">Son seçilen alanı hatırla</label><p>Ekran düzeni değişmediyse önceki alanı yeniden seçer.</p></div>
+       <input type="checkbox" role="switch" class="switch" id="remember">
+      </div>
+      <div class="row">
+       <div><label for="cursor">Fare imlecini dahil et</label><p>Yakalama anındaki sistem imlecini görüntüde gösterir.</p></div>
+       <input type="checkbox" role="switch" class="switch" id="cursor">
       </div>
       <div class="row">
        <div><label for="copy-select">Seçimi bırakınca kopyala</label><p>Çizim araçlarını açmadan görüntüyü panoya alır.</p></div>
@@ -65,6 +81,13 @@
        </div>
       </div>
      </div>
+    </section>
+    <section class="group" aria-labelledby="interface-heading">
+     <h2 id="interface-heading">Arayüz</h2>
+     <div class="card"><div class="row">
+      <div><label for="interface-language">Uygulama dili</label><p>Menülerin ve ayarların dilini değiştirir.</p></div>
+      <select id="interface-language"><option value="turkish">Türkçe</option><option value="english">English</option></select>
+     </div></div>
     </section>
     <section class="group" aria-labelledby="ocr-heading">
      <h2 id="ocr-heading">Metin tanıma</h2>

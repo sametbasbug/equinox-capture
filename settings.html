@@ -149,6 +149,14 @@
       </div>
      </div>
      <p class="update-note">En yeni tam paket kurulur. Ayarların ve OCR dillerin korunur.</p>
+     <h2 class="remove-heading">Uygulamayı kaldır</h2>
+     <div class="card">
+      <div class="row">
+       <div><h3>Equinox Capture</h3><p>Uygulamayı, ayarları ve indirilen OCR dillerini kaldır.</p></div>
+       <button id="uninstall-open" class="danger-button" type="button">Kaldır</button>
+       <p id="uninstall-status" class="full" role="status" aria-live="polite" hidden></p>
+      </div>
+     </div>
     </section>
    </fieldset>
    <footer class="footer">
@@ -160,6 +168,16 @@
    </footer>
   </form>
  </main>
+ <dialog id="uninstall-dialog" aria-labelledby="uninstall-title" aria-describedby="uninstall-description">
+  <form method="dialog">
+   <h2 id="uninstall-title">Equinox Capture kaldırılsın mı?</h2>
+   <p id="uninstall-description">Ayarların, kısayol atamaların ve indirilen OCR dilleri silinecek. Kaydettiğin ekran görüntüleri silinmez.</p>
+   <div class="dialog-actions">
+    <button type="submit" value="cancel" autofocus>İptal</button>
+    <button type="submit" value="remove" class="danger-button">Kaldır</button>
+   </div>
+  </form>
+ </dialog>
  <script type="module" src="/src/settings.ts"></script>
 </body>
 </html>

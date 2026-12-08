@@ -5,6 +5,7 @@ mod naming;
 mod ocr;
 mod ocr_layout;
 mod updates;
+mod uninstall;
 #[cfg(windows)]
 mod windows_keypad;
 #[cfg(windows)]
@@ -772,6 +773,8 @@ fn main() {
                 disable_capture_animation(&window);
             }
             app.manage(Settings::start(app.handle()));
+            #[cfg(windows)]
+            uninstall::refresh_windows_entry(app.handle());
             let language = app.state::<Settings>().preferences().interface_language;
             let menu = tray_menu(app.handle(), language)?;
             let tray = TrayIconBuilder::with_id("capture-tray").menu(&menu);
@@ -794,6 +797,9 @@ fn main() {
                     _ => {}
                 })
                 .build(app)?;
+            if updates::initialize_update_launch(app.handle()) {
+                open_settings(app.handle());
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -810,8 +816,10 @@ fn main() {
             ocr::ocr_language_packs,
             ocr::download_ocr_language,
             updates::capture_version,
+            updates::capture_update_completed,
             updates::check_capture_update,
             updates::install_capture_update,
+            uninstall::uninstall_capture,
         ])
         .run(tauri::generate_context!())
         .expect("Equinox Capture could not start");

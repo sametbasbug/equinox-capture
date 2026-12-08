@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.5
+
+- Return to the Update tab and confirm the installed version after a supported in-app upgrade.
+- Uninstall from the Update tab on Windows and macOS, with confirmation. Uninstall removes preferences and downloaded OCR packs but keeps saved screenshots.
+
 ## 0.2.4
 
 - Keep timestamped screenshot filenames or use a custom name with the smallest unused number in the destination folder, on Windows and macOS.

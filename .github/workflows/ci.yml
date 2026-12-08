@@ -202,6 +202,21 @@ jobs:
           archive="distribution/equinox-capture-${version}-macos-${CAPTURE_ARCH}.zip"
           ditto -c -k --keepParent "$scoped" "$archive"
           unzip -tq "$archive"
+          if [[ "$CAPTURE_ARCH" == arm64 ]]; then
+            fixture=$(mktemp -d "$RUNNER_TEMP/capture-uninstall.XXXXXX")
+            trap 'rm -rf "$fixture"' EXIT
+            id=dev.sametbasbug.equinox-capture
+            bundle="$fixture/Applications/Equinox Capture.app"
+            data="$fixture/Library/Application Support/$id"
+            mkdir -p "$bundle/Contents" "$data/ocr" "$fixture/Pictures"
+            cp "$scoped/Contents/Info.plist" "$bundle/Contents/Info.plist"
+            printf 'prefs' > "$data/preferences.json"
+            printf 'model' > "$data/ocr/sample.traineddata"
+            printf 'user-owned capture' > "$fixture/Pictures/saved.png"
+            /bin/bash scripts/distribution/macos-uninstall.sh "$fixture" 2147483647 en "$fixture/Pictures"
+            test ! -e "$bundle" && test ! -e "$data"
+            test "$(cat "$fixture/Pictures/saved.png")" = 'user-owned capture'
+          fi
       - if: matrix.phase == 'package'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -457,8 +472,22 @@ jobs:
           [IO.Compression.ZipFile]::CreateFromDirectory($install, $archive, [IO.Compression.CompressionLevel]::Fastest, $false)
           . ./scripts/distribution/windows-install-core.ps1
           Install-CaptureArchive -Archive $archive -Version $version -NoLaunch
-          # A second install verifies replacement without an old-version updater.
+          $identifier = 'dev.sametbasbug.equinox-capture'
+          $roaming = Join-Path ([Environment]::GetFolderPath('ApplicationData')) $identifier
+          $local = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) $identifier
+          $preferences = Join-Path $roaming 'preferences.json'
+          $model = Join-Path $local 'ocr/sample/test.traineddata'
+          $savedCapture = Join-Path $env:RUNNER_TEMP 'capture-saved-image.png'
+          [IO.Directory]::CreateDirectory($roaming) | Out-Null
+          [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($model)) | Out-Null
+          @{ saveDirectory = $env:RUNNER_TEMP } | ConvertTo-Json -Compress | Set-Content -LiteralPath $preferences
+          [IO.File]::WriteAllText($model, 'sample OCR data')
+          [IO.File]::WriteAllText($savedCapture, 'user-owned capture')
+          # Verify that a full-package replacement retains personalized data.
           Install-CaptureArchive -Archive $archive -Version $version -NoLaunch
+          if (!(Test-Path -LiteralPath $preferences) -or !(Test-Path -LiteralPath $model)) {
+            throw 'An upgrade removed Capture user data.'
+          }
           $direct = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs/Equinox Capture'
           Assert-Resources $direct
           $exe = Join-Path $direct 'equinox-capture.exe'
@@ -472,9 +501,23 @@ jobs:
             }
             $link
           }
-          $running = Start-Process -FilePath $exe -WorkingDirectory $env:SystemRoot -PassThru
+          # Reproduce the installed app launch environment used by the previous updater.
+          $env:CAPTURE_UPDATE_VERSION = $version
+          $env:CAPTURE_UPDATE_PARENT = [string]$PID
+          $env:CAPTURE_UPDATE_ARCHIVE = Join-Path ([IO.Path]::GetTempPath()) 'equinox-capture-update-package-check/capture.zip'
           try {
-            if ($running.WaitForExit(4000)) { throw "The production app exited with code $($running.ExitCode)." }
+            $running = Start-Process -FilePath $exe -WorkingDirectory $env:SystemRoot -PassThru
+          } finally {
+            Remove-Item Env:CAPTURE_UPDATE_VERSION, Env:CAPTURE_UPDATE_PARENT, Env:CAPTURE_UPDATE_ARCHIVE
+          }
+          try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(9)
+            do {
+              if ($running.WaitForExit(250)) { throw "The production app exited with code $($running.ExitCode)." }
+              $running.Refresh()
+              $reopened = $running.MainWindowTitle -match '^Equinox Capture.*(Ayarlar|Settings)$'
+            } until ($reopened -or [DateTime]::UtcNow -gt $deadline)
+            if (!$reopened) { throw 'Settings did not reopen after the update launch.' }
             $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EquinoxCaptureManaged'
             $registered = (Get-ItemProperty -LiteralPath $key).UninstallString
             if ($registered -notmatch '^"([^"]+)" (.+)$') { throw 'Invalid registered uninstall command.' }
@@ -485,6 +528,12 @@ jobs:
             if (!$uninstall.WaitForExit(20000) -or $uninstall.ExitCode -ne 0 -or !$running.WaitForExit(2000) -or
               (Test-Path -LiteralPath $direct) -or (Test-Path -LiteralPath $key)) {
               throw 'Direct uninstall failed while Capture was running.'
+            }
+            if ((Test-Path -LiteralPath $roaming) -or (Test-Path -LiteralPath $local)) {
+              throw 'Uninstall left preferences or downloaded OCR data.'
+            }
+            if ([IO.File]::ReadAllText($savedCapture) -ne 'user-owned capture') {
+              throw 'Uninstall modified a saved screenshot.'
             }
             foreach ($link in $links) {
               if (Test-Path -LiteralPath $link) { throw "Uninstall left a shortcut at $link" }

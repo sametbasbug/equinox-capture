@@ -87,3 +87,13 @@ kbd { font: 650 10px ui-monospace, monospace; }
 .filename-detail input { min-width: 0; width: 100%; min-height: 32px; padding: 4px 8px; background: var(--control); color: inherit; border: 1px solid var(--line); border-radius: 7px; font: inherit; font-size: 12px; }
 .filename-detail p, .filename-detail output { grid-column: 2; margin: 0; }
 .filename-detail output { color: var(--quiet); font-size: 11px; overflow-wrap: anywhere; }
+
+.group > h2.remove-heading { margin-top: 14px; }
+.danger-button { color: var(--danger); }
+#uninstall-dialog { width: min(360px, calc(100% - 32px)); padding: 19px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); box-shadow: 0 12px 36px #130b2660; }
+#uninstall-dialog::backdrop { background: #130b2680; }
+#uninstall-dialog h2 { margin: 0 0 8px; font-size: 16px; }
+#uninstall-dialog p { margin: 0 0 17px; color: var(--quiet); font-size: 13px; line-height: 1.5; }
+.dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.dialog-actions button { min-width: 76px; }
+.dialog-actions .danger-button { border-color: color-mix(in srgb,var(--danger) 40%,var(--line)); }

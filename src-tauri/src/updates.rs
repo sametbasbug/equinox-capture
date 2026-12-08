@@ -211,6 +211,91 @@ async fn discover(target: &str) -> Result<Update, &'static str> {
     parse_manifest(&body, PUBLIC_KEY, target)
 }
 
+struct UpdateLaunch(std::sync::Mutex<Option<String>>);
+
+pub fn initialize_update_launch(app: &tauri::AppHandle) -> bool {
+    let current = app.package_info().version.to_string();
+    #[cfg(windows)]
+    let completed = launched_by_windows_updater(app, &current);
+    #[cfg(target_os = "macos")]
+    let completed = take_macos_update_marker(app, &current);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let completed = false;
+
+    app.manage(UpdateLaunch(std::sync::Mutex::new(completed.then_some(current))));
+    completed
+}
+
+#[tauri::command]
+pub fn capture_update_completed(window: WebviewWindow) -> Result<Option<String>, String> {
+    ensure_settings(&window)?;
+    let update = window.state::<UpdateLaunch>();
+    Ok(update.0.lock().ok().and_then(|mut version| version.take()))
+}
+
+#[cfg(windows)]
+fn launched_by_windows_updater(app: &tauri::AppHandle, current: &str) -> bool {
+    use std::{env, fs};
+    // Start-Process in the managed archive installer inherits the update
+    // helper's environment. The public bootstrap does not set these values.
+    let valid_signal = env::var("CAPTURE_UPDATE_VERSION").as_deref() == Ok(current)
+        && env::var("CAPTURE_UPDATE_PARENT").ok()
+            .and_then(|pid| pid.parse::<u32>().ok())
+            .is_some_and(|pid| pid != 0 && pid != std::process::id());
+    if !valid_signal {
+        return false;
+    }
+    let Some(archive) = env::var_os("CAPTURE_UPDATE_ARCHIVE").map(PathBuf::from) else { return false; };
+    let temp = env::temp_dir();
+    let expected_archive = archive.file_name().is_some_and(|name| name == "capture.zip")
+        && archive.parent().is_some_and(|dir| {
+            dir.parent() == Some(temp.as_path()) && dir.file_name().and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("equinox-capture-update-"))
+        });
+    if !expected_archive {
+        return false;
+    }
+    let Some(directory) = app.path().app_local_data_dir().ok().and_then(|path| {
+        path.parent().map(|parent| parent.join("Programs").join("Equinox Capture"))
+    }) else { return false; };
+    if fs::read(directory.join(".capture-managed")).as_deref().ok() != Some(b"dev.sametbasbug.equinox-capture") {
+        return false;
+    }
+    let expected = fs::canonicalize(directory.join("equinox-capture.exe"));
+    let actual = env::current_exe().and_then(fs::canonicalize);
+    matches!((expected, actual), (Ok(expected), Ok(actual)) if expected == actual)
+}
+
+#[cfg(target_os = "macos")]
+fn macos_update_marker(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|dir| dir.join("updated-version"))
+}
+
+#[cfg(target_os = "macos")]
+fn remember_macos_update(app: &tauri::AppHandle, version: &str) -> std::io::Result<()> {
+    use std::fs;
+    let marker = macos_update_marker(app).ok_or(std::io::ErrorKind::NotFound)?;
+    let directory = marker.parent().ok_or(std::io::ErrorKind::NotFound)?;
+    fs::create_dir_all(directory)?;
+    let mut file = tempfile::NamedTempFile::new_in(directory)?;
+    file.write_all(version.as_bytes())?;
+    file.persist(marker).map_err(|err| err.error)?;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn take_macos_update_marker(app: &tauri::AppHandle, current: &str) -> bool {
+    use std::fs;
+    let Some(marker) = macos_update_marker(app) else { return false; };
+    let Ok(metadata) = fs::symlink_metadata(&marker) else { return false; };
+    let matches = metadata.is_file()
+        && metadata.len() == current.len() as u64
+        && metadata.modified().ok().and_then(|time| time.elapsed().ok())
+            .is_some_and(|age| age <= Duration::from_secs(300))
+        && fs::read_to_string(&marker).as_deref().ok() == Some(current);
+    fs::remove_file(marker).is_ok() && matches
+}
+
 fn newer(offer: &Update, current: &str) -> Result<bool, &'static str> {
     Ok(version(&offer.version).ok_or(INTEGRITY)? > version(current).ok_or(UNSUPPORTED)?)
 }
@@ -320,9 +405,17 @@ pub async fn install_capture_update(
     let file = download(target, &offer, &progress).await?;
     let _ = progress.send(Progress::Installing);
     let version = offer.version;
-    tauri::async_runtime::spawn_blocking(move || install(file, &version))
-        .await
-        .map_err(|_| INSTALL)??;
+    #[cfg(target_os = "macos")]
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        install(file, &version)?;
+        #[cfg(target_os = "macos")]
+        if let Err(error) = remember_macos_update(&app, &version) {
+            // The bundle was successfully replaced; only the reopen is optional.
+            eprintln!("Could not store Capture update completion: {error}");
+        }
+        Ok::<(), &'static str>(())
+    }).await.map_err(|_| INSTALL)??;
     #[cfg(target_os = "macos")]
     window.app_handle().request_restart();
     #[cfg(windows)]

@@ -87,6 +87,16 @@
        <p id="quick-save-note" class="full notice" hidden>Doğrudan kaydetmek için önce bir kayıt klasörü seç.</p>
       </div>
       <div class="row">
+       <div><label for="filename-mode">Dosya adı</label><p>Yakalamaların nasıl adlandırılacağını seç.</p></div>
+       <select id="filename-mode"><option value="timestamp">Tarih ve saat</option><option value="numbered">Özel ad + numara</option></select>
+       <div class="full filename-detail" id="filename-detail" hidden>
+        <label for="filename-prefix">Özel ad</label>
+        <input id="filename-prefix" type="text" maxlength="90" spellcheck="false" aria-describedby="filename-help filename-preview" placeholder="Screenshot">
+        <p id="filename-help">Klasördeki ilk boş numara eklenir.</p>
+        <output id="filename-preview" for="filename-prefix"></output>
+       </div>
+      </div>
+      <div class="row">
        <div><label for="format">Dosya biçimi</label><p>Kalite kaybı yoksa PNG, daha küçük dosya için JPEG.</p></div>
        <select id="format"><option value="png">PNG</option><option value="jpeg">JPEG</option></select>
        <div id="quality-row" class="full quality" hidden><label for="quality">JPEG kalitesi</label>

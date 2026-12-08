@@ -36,7 +36,7 @@ PowerShell installs the verified ZIP directly into your user profile; it does no
 
 The installer downloads the package for your platform and verifies its signed manifest and SHA-256 hash. You can [inspect the installer source](scripts/distribution/) before running it.
 
-**Updates:** On 0.2.2 or later, use **Settings → Update**. Updates download the full package, so you can skip intermediate versions. On older versions, quit Capture and rerun the installation command. Your settings and OCR language packs are preserved.
+**Updates:** Use **Settings → Update**. On Windows 0.2.2, quit Capture and rerun the installation command once. Updates download the full package, so you can skip intermediate versions. On older versions, quit Capture and rerun the installation command. Your settings and OCR language packs are preserved.
 
 [GitHub Releases](https://github.com/sametbasbug/equinox-capture/releases) contains source archives only. To install the app, use the command above.
 
@@ -45,7 +45,7 @@ The installer downloads the package for your platform and verifies its signed ma
 | Feature | What it does |
 | --- | --- |
 | **Select and annotate a region** | Move or resize the selection. Use pen, arrow, line, rectangle, ellipse, text, and pixelation tools. |
-| **Copy or save** | Copy the image to your clipboard or save it as PNG/JPEG. Assign a separate shortcut to save the display under the pointer without opening the selector. |
+| **Copy or save** | Copy the image to your clipboard or save it as PNG/JPEG with a timestamp or a custom name and the first free number. Assign a separate shortcut to save the display under the pointer without opening the selector. |
 | **Copy text offline** | Turkish and English are included. Download Japanese, Korean, Simplified Chinese, or Traditional Chinese individually under **Settings → Text recognition → Language packs**. |
 | **Set your own shortcuts** | Ctrl and Shift are optional. Windows supports `Numpad 5` in both Num Lock states. Set your save folder, image format, and interface language. |
 

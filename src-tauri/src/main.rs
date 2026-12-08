@@ -1,6 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod preferences;
+mod naming;
 mod ocr;
 mod ocr_layout;
 mod updates;
@@ -8,7 +9,7 @@ mod updates;
 mod windows_keypad;
 #[cfg(windows)]
 mod windows_cursor;
-use preferences::{InterfaceLanguage, OcrLanguage, Preferences, SaveFormat, Settings};
+use preferences::{FilenameMode, InterfaceLanguage, OcrLanguage, Preferences, SaveFormat, Settings};
 
 use image::{ImageFormat, RgbaImage};
 #[cfg(target_os = "macos")]
@@ -173,7 +174,7 @@ fn save_fullscreen(app: AppHandle) {
             let now = time::OffsetDateTime::now_utc();
             let name = format!("Capture {:04}-{:02}-{:02}_{:02}-{:02}-{:02} UTC",
                 now.year(), u8::from(now.month()), now.day(), now.hour(), now.minute(), now.second());
-            save_unique(directory, &name, prefs.save_format.extension(), &bytes)?;
+            save_unique(directory, &name, &prefs, &bytes)?;
             Ok(())
         })();
         if let Err(message) = result {
@@ -467,15 +468,21 @@ async fn capture_options(window: tauri::WebviewWindow) -> Result<CaptureOptions,
     })
 }
 
-fn save_unique(directory: &std::path::Path, name: &str, extension: &str, bytes: &[u8]) -> Result<String, String> {
+fn save_unique(directory: &std::path::Path, name: &str, prefs: &Preferences, bytes: &[u8]) -> Result<String, String> {
     if !directory.is_dir() {
         return Err("Kayıt klasörü bulunamadı. Ayarlar’dan yeniden seç.".into());
     }
     let error = |_| "Görüntü kaydedilemedi. Klasöre yazma iznini kontrol et.".to_string();
+    let extension = prefs.save_format.extension();
     let mut output = tempfile::NamedTempFile::new_in(directory).map_err(error)?;
     output.write_all(bytes).map_err(error)?;
+    let mut next = 1;
     for suffix in 0..100 {
-        let file = if suffix == 0 {
+        let file = if prefs.filename_mode == FilenameMode::Numbered {
+            let number = naming::next_number(directory, &prefs.filename_prefix, next).map_err(error)?;
+            next = number.saturating_add(1);
+            format!("{}_{number}.{extension}", prefs.filename_prefix)
+        } else if suffix == 0 {
             format!("{name}.{extension}")
         } else {
             format!("{name}-{suffix}.{extension}")
@@ -504,10 +511,28 @@ async fn save_image(
 
     let extension = prefs.save_format.extension();
     if prefs.quick_save {
-        let directory = prefs.save_directory.ok_or("Ayarlar’dan bir kayıt klasörü seç.")?;
-        return tauri::async_runtime::spawn_blocking(move || save_unique(&directory, &name, extension, &bytes))
+        let directory = prefs.save_directory.clone().ok_or("Ayarlar’dan bir kayıt klasörü seç.")?;
+        return tauri::async_runtime::spawn_blocking(move || save_unique(&directory, &name, &prefs, &bytes))
             .await.map_err(|_| "Kaydetme işlemi tamamlanamadı.".to_string())?;
     }
+
+    let numbered = prefs.filename_mode == FilenameMode::Numbered;
+    let directory = prefs.save_directory.clone().filter(|p| p.is_dir()).or_else(|| {
+        if !numbered { return None; }
+        app.path().picture_dir().ok().filter(|p| p.is_dir())
+            .or_else(|| app.path().home_dir().ok().filter(|p| p.is_dir()))
+    });
+    let suggested = if numbered {
+        let folder = directory.clone();
+        let prefix = prefs.filename_prefix.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let index = folder.as_deref().map_or(Ok(1), |dir| naming::next_number(dir, &prefix, 1))
+                .map_err(|_| "Kayıt klasörü okunamadı.".to_string())?;
+            Ok::<String, String>(format!("{prefix}_{index}.{extension}"))
+        }).await.map_err(|_| "Kaydetme işlemi tamamlanamadı.".to_string())??
+    } else {
+        format!("{name}.{extension}")
+    };
 
     // A standalone Windows picker must never be obscured by the frozen always-on-top overlay.
     // Its selection and editor state stay alive in the hidden webview.
@@ -516,9 +541,8 @@ async fn save_image(
 
     let (tx, rx) = sync_channel(1);
     let picker = app.dialog().file().set_title(prefs.interface_language.label("Equinox Capture | Görüntüyü kaydet", "Equinox Capture | Save image"))
-        .set_file_name(format!("{name}.{extension}")).add_filter(prefs.save_format.label(), &[extension]);
-    let directory = prefs.save_directory;
-    let picker = if let Some(folder) = directory.filter(|p| p.is_dir()) {
+        .set_file_name(&suggested).add_filter(prefs.save_format.label(), &[extension]);
+    let picker = if let Some(folder) = directory {
         picker.set_directory(folder)
     } else {
         picker
@@ -532,7 +556,18 @@ async fn save_image(
             return Ok(String::new());
         };
         let path = file.into_path().map_err(|_| "Dosya yolu geçersiz.")?;
-        std::fs::write(path, bytes).map_err(|_| "Görüntü kaydedilemedi.")?;
+        let directory = path.parent().ok_or("Kayıt klasörü bulunamadı.")?;
+        if numbered && path.file_name().is_some_and(|file| file == std::ffi::OsStr::new(&suggested)) {
+            // The dialog can navigate to another folder after displaying the suggestion.
+            return save_unique(directory, &name, &prefs, &bytes);
+        }
+        let mut output = tempfile::NamedTempFile::new_in(directory).map_err(|_| "Görüntü kaydedilemedi.")?;
+        output.write_all(&bytes).map_err(|_| "Görüntü kaydedilemedi.")?;
+        output.persist_noclobber(path).map_err(|e| {
+            if e.error.kind() == std::io::ErrorKind::AlreadyExists {
+                "Bu dosya zaten var. Farklı bir ad seç."
+            } else { "Görüntü kaydedilemedi." }
+        })?;
         Ok("Görüntü kaydedildi".into())
     }).await.map_err(|_| "Kaydetme işlemi tamamlanamadı.".to_string()).and_then(|output| output);
 

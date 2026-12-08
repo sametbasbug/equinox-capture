@@ -82,3 +82,8 @@ kbd { font: 650 10px ui-monospace, monospace; }
 @media (max-width: 440px) {
  .tabs button { white-space: normal; hyphens: auto; }
 }
+
+.filename-detail { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 10px; align-items: center; }
+.filename-detail input { min-width: 0; width: 100%; min-height: 32px; padding: 4px 8px; background: var(--control); color: inherit; border: 1px solid var(--line); border-radius: 7px; font: inherit; font-size: 12px; }
+.filename-detail p, .filename-detail output { grid-column: 2; margin: 0; }
+.filename-detail output { color: var(--quiet); font-size: 11px; overflow-wrap: anywhere; }

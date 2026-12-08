@@ -58,8 +58,11 @@ type ReleaseCheck = {current: string; latest: UpdateOffer|null};
 type UpdateProgress = {phase: 'download'; received: number; total: number} | {phase: 'installing'};
 const updateCheck = $<HTMLButtonElement>('update-check'), updateInstall = $<HTMLButtonElement>('update-install');
 const updateBar = $<HTMLProgressElement>('update-progress');
+const uninstallOpen = $<HTMLButtonElement>('uninstall-open');
+const uninstallDialog = $<HTMLDialogElement>('uninstall-dialog');
+let uninstalling=false, uninstallError='';
 let currentVersion = '', updateOffer: UpdateOffer|null = null;
-let updatePhase: 'idle'|'checking'|'latest'|'offered'|'download'|'installing'|'error' = 'idle';
+let updatePhase: 'idle'|'checking'|'latest'|'offered'|'download'|'installing'|'complete'|'error' = 'idle';
 let updateError = '', updatePercent = 0;
 let requestedVersion = false;
 function renderUpdate() {
@@ -69,14 +72,20 @@ function renderUpdate() {
  $('update-current').textContent = currentVersion ? 'v'+currentVersion : '…';
  $('update-offer').hidden = !updateOffer;
  $('update-release').textContent = updateOffer ? 'v'+updateOffer.version+' · '+number.format(updateOffer.bytes/1_000_000)+' MB' : '';
- updateCheck.disabled = !native || active;
- updateInstall.disabled = active || dirty || !!downloading;
+ updateCheck.disabled = !native || active || uninstalling;
+ updateInstall.disabled = active || dirty || !!downloading || uninstalling;
+ uninstallOpen.disabled = !native || active || !!downloading || busy || uninstalling;
+ const removal = $('uninstall-status');
+ removal.hidden = !uninstalling && !uninstallError;
+ removal.classList.toggle('notice', !!uninstallError);
+ removal.textContent = uninstalling ? t('Capture kaldırılıyor…') : t(uninstallError);
  updateBar.hidden = updatePhase!=='download';
  updateBar.value = updatePercent;
  const info = $('update-status');
  info.dataset.tone = updatePhase==='error' ? 'error' : 'normal';
  info.textContent = updatePhase==='checking' ? t('Güncellemeler kontrol ediliyor…')
   : updatePhase==='latest' ? t('Capture güncel.')
+  : updatePhase==='complete' ? t('Güncelleme tamamlandı.')
   : updatePhase==='download' ? t('İndiriliyor…')+' '+number.format(updatePercent)+'%'
   : updatePhase==='installing' ? t('Güncelleme kuruluyor…')
   : updatePhase==='error' ? t(updateError)
@@ -107,6 +116,18 @@ updateInstall.addEventListener('click',async()=>{
  try {await invoke('install_capture_update',{sha:offer.sha,progress});}
  catch(e) {updateError=String(e);updatePhase='error';}
  renderUpdate();
+});
+
+uninstallOpen.addEventListener('click',()=>{
+ if (uninstallOpen.disabled || uninstallDialog.open) return;
+ uninstallDialog.returnValue = 'cancel';
+ uninstallDialog.showModal();
+});
+uninstallDialog.addEventListener('close',async()=>{
+ if (uninstallDialog.returnValue !== 'remove' || uninstallOpen.disabled) return;
+ uninstalling=true;uninstallError='';render();
+ try { await invoke('uninstall_capture'); }
+ catch(e) { uninstalling=false;uninstallError=String(e);render(); }
 });
 
 const t = (str:string) => translate(draft.interfaceLanguage,str);
@@ -203,7 +224,7 @@ for(const row of packRows)row.querySelector('button')!.addEventListener('click',
 });
 function render() {
  applyLanguage(draft.interfaceLanguage,document);
- fields.disabled = !loaded || busy;
+ fields.disabled = !loaded || busy || uninstalling;
  renderPacks();
  renderUpdate();
  language.value = draft.ocrLanguage;
@@ -233,8 +254,8 @@ function render() {
  const missingFolder = !!draft.fullscreenShortcut && !draft.saveDirectory;
  const invalid = conflict || missingFolder || invalidFilename;
  const available = shortcutAvailable && (!saved.fullscreenShortcut || fullscreenShortcutAvailable);
- save.disabled = !loaded || busy || !!recording || invalid || (same(draft,saved) && available);
- reset.disabled = !loaded || busy || same(draft, defaults);
+ save.disabled = !loaded || busy || uninstalling || !!recording || invalid || (same(draft,saved) && available);
+ reset.disabled = !loaded || busy || uninstalling || same(draft, defaults);
  renderShortcut('shortcut');renderShortcut('fullscreenShortcut');
  const warning = conflict ? 'Yakalama sekmesinde iki kısayol için farklı tuşlar seç.'
   : missingFolder ? 'Tam ekran kısayolu için Kaydetme sekmesinden bir klasör seç.'
@@ -311,7 +332,15 @@ async function load(){
  try{
   applySnapshot(native ? await invoke<Snapshot>('get_preferences') : mock(defaults));
   loaded=true;
-  if(native) await refreshPacks();
+  if(native) {
+   const installed = await invoke<string|null>('capture_update_completed').catch(()=>null);
+   if (installed) {
+    currentVersion=installed;requestedVersion=true;updatePhase='complete';
+    const index=tabs.findIndex(tab=>tab.id==='tab-update');
+    if (index>=0) showTab(index);
+   }
+   await refreshPacks();
+  }
   else {
    const preview:LanguagePack[]=[
    {language:'japanese',bytes:2471260,installed:false},

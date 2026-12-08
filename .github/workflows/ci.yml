@@ -415,14 +415,6 @@ jobs:
           Copy-Item -LiteralPath 'src-tauri/third-party' -Destination $install -Recurse
           $ocrDir = New-Item -ItemType Directory -Path "$install/ocr"
           Copy-Item -LiteralPath 'src-tauri/ocr/LICENSE', 'src-tauri/ocr/engine', 'src-tauri/ocr/tessdata' -Destination $ocrDir -Recurse
-          function Assert-Launch([string]$path) {
-            $proc = Start-Process -FilePath $path -WorkingDirectory $env:SystemRoot -PassThru
-            try {
-              if ($proc.WaitForExit(4000)) { throw "The production app exited with code $($proc.ExitCode)." }
-            } finally {
-              if (!$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
-            }
-          }
           function Assert-NativeBinary([string]$file) {
             $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($file))
             try {
@@ -469,16 +461,37 @@ jobs:
           Install-CaptureArchive -Archive $archive -Version $version -NoLaunch
           $direct = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs/Equinox Capture'
           Assert-Resources $direct
-          Assert-Launch "$direct/equinox-capture.exe"
-          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EquinoxCaptureManaged'
-          $registered = (Get-ItemProperty -LiteralPath $key).UninstallString
-          $start = [Diagnostics.ProcessStartInfo]::new()
-          $start.FileName = Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
-          $start.Arguments = $registered.Substring($registered.IndexOf('" -NoProfile') + 2)
-          $start.UseShellExecute = $false
-          $uninstall = [Diagnostics.Process]::Start($start)
-          if (!$uninstall.WaitForExit(20000) -or $uninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath $direct)) {
-            throw 'Direct uninstall failed.'
+          $exe = Join-Path $direct 'equinox-capture.exe'
+          $shell = New-Object -ComObject WScript.Shell
+          $links = foreach ($folder in @('Programs', 'DesktopDirectory')) {
+            $location = [Environment]::GetFolderPath($folder)
+            if (!$location) { throw "Missing Windows known folder: $folder" }
+            $link = Join-Path $location 'Equinox Capture.lnk'
+            if (!(Test-Path -LiteralPath $link) -or $shell.CreateShortcut($link).TargetPath -ne $exe) {
+              throw "Capture shortcut missing or has the wrong target: $folder"
+            }
+            $link
+          }
+          $running = Start-Process -FilePath $exe -WorkingDirectory $env:SystemRoot -PassThru
+          try {
+            if ($running.WaitForExit(4000)) { throw "The production app exited with code $($running.ExitCode)." }
+            $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EquinoxCaptureManaged'
+            $registered = (Get-ItemProperty -LiteralPath $key).UninstallString
+            if ($registered -notmatch '^"([^"]+)" (.+)$') { throw 'Invalid registered uninstall command.' }
+            $start = [Diagnostics.ProcessStartInfo]::new($Matches[1], $Matches[2])
+            $start.WorkingDirectory = $env:SystemRoot
+            $start.UseShellExecute = $false
+            $uninstall = [Diagnostics.Process]::Start($start)
+            if (!$uninstall.WaitForExit(20000) -or $uninstall.ExitCode -ne 0 -or !$running.WaitForExit(2000) -or
+              (Test-Path -LiteralPath $direct) -or (Test-Path -LiteralPath $key)) {
+              throw 'Direct uninstall failed while Capture was running.'
+            }
+            foreach ($link in $links) {
+              if (Test-Path -LiteralPath $link) { throw "Uninstall left a shortcut at $link" }
+            }
+          } finally {
+            if (!$running.HasExited) { $running.Kill(); $running.WaitForExit() }
+            $running.Dispose()
           }
       - if: matrix.phase == 'package'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

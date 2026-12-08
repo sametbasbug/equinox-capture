@@ -418,7 +418,10 @@ fn install(package: DownloadPath, version: &str) -> Result<(), &'static str> {
         process::{Command, Stdio},
     };
     let powershell = PathBuf::from(std::env::var_os("SystemRoot").ok_or(INSTALL)?)
-        .join(r"System32\WindowsPowerShell1.0\powershell.exe");
+        .join("System32")
+        .join("WindowsPowerShell")
+        .join("v1.0")
+        .join("powershell.exe");
     let script = concat!(
         include_str!("../../scripts/distribution/windows-install-core.ps1"),
         r#"
@@ -435,8 +438,17 @@ try {
 }
 "#
     );
+    // Windows PowerShell expects UTF-16LE for EncodedCommand. This preserves
+    // script quoting across the native process boundary.
+    let encoded = STANDARD.encode(
+        script
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<_>>(),
+    );
     Command::new(powershell)
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .args(["-NoProfile", "-NonInteractive", "-EncodedCommand"])
+        .arg(encoded)
         .current_dir(package.dir.path().parent().ok_or(INSTALL)?)
         .env("CAPTURE_UPDATE_ARCHIVE", &package.file)
         .env("CAPTURE_UPDATE_VERSION", version)

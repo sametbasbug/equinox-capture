@@ -18,7 +18,7 @@ PowerShell installs the verified ZIP directly into your user profile; it does no
 curl -fsS https://capture.sametbasbug.dev/install/install-equinox-capture.sh | /bin/bash
 ```
 
-**Update:** Use Settings → Update on 0.2.3 and later. On Windows v0.2.2 or older, quit Capture from the tray and run the same command once to upgrade. Settings and OCR language packs are preserved. Node.js is not required.
+**Update:** Use Settings → Update. On Windows v0.2.2 (or if your version does not have in-app updates), quit Capture from the tray and run the same command once. Settings and OCR language packs are preserved. Node.js is not required.
 
 The installer verifies the signed package manifest and SHA-256. Normal operating-system checks and screen-recording permissions still apply.
 

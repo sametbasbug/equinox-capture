@@ -18,7 +18,7 @@ PowerShell doğrulanmış ZIP paketini kullanıcı profiline doğrudan kurar; se
 curl -fsS https://capture.sametbasbug.dev/install/install-equinox-capture.sh | /bin/bash
 ```
 
-**Güncelleme:** 0.2.2 ve sonrasında Ayarlar → Güncelleme’yi kullan. Eski sürümlerde Capture’ı kapatıp aynı komutu çalıştır. Ayarların ve OCR dil paketlerin korunur. Node.js gerekmez.
+**Güncelleme:** Ayarlar → Güncelleme’yi kullan. Windows’ta v0.2.2 kullanıyorsan veya sürümünde uygulama içi güncelleme yoksa Capture’dan çıkıp aynı komutu bir kez çalıştır. Ayarların ve OCR dil paketlerin korunur. Node.js gerekmez.
 
 Kurulum betiği paketin imzalı manifestini ve SHA-256 değerini doğrular. Normal işletim sistemi kontrolleri ve ekran kaydı izinleri geçerlidir.
 

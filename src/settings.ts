@@ -7,18 +7,19 @@ type DownloadLanguage = 'japanese' | 'korean' | 'chineseSimplified' | 'chineseTr
 type OcrLanguage = 'both' | 'turkish' | 'english' | DownloadLanguage;
 type LanguagePack = {language: DownloadLanguage; bytes: number; installed: boolean};
 type Format = 'png' | 'jpeg';
+type FilenameMode = 'timestamp' | 'numbered';
 type ShortcutField = 'shortcut' | 'fullscreenShortcut';
 type Preferences = {
  shortcut: string; fullscreenShortcut: string | null;
  rememberSelection: boolean; includeCursor: boolean; interfaceLanguage: InterfaceLanguage;
  saveDirectory: string | null; ocrLanguage: OcrLanguage;
- copyOnSelect: boolean; quickSave: boolean; saveFormat: Format; jpegQuality: number;
+ copyOnSelect: boolean; quickSave: boolean; saveFormat: Format; jpegQuality: number; filenameMode: FilenameMode; filenamePrefix: string;
 };
 type Snapshot = {preferences: Preferences; shortcutAvailable: boolean; fullscreenShortcutAvailable: boolean};
 const defaults: Preferences = {
  shortcut:'CommandOrControl+Shift+2',fullscreenShortcut:null,rememberSelection:false,includeCursor:false,
  interfaceLanguage:'turkish',saveDirectory:null,ocrLanguage:'both',
- copyOnSelect:false,quickSave:false,saveFormat:'png',jpegQuality:90,
+ copyOnSelect:false,quickSave:false,saveFormat:'png',jpegQuality:90,filenameMode:'timestamp',filenamePrefix:'Screenshot',
 };
 const native = isTauri(), mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -32,6 +33,12 @@ const packRows = Array.from(document.querySelectorAll<HTMLElement>('[data-ocr-pa
 let packs = new Map<DownloadLanguage,LanguagePack>();
 let downloading:DownloadLanguage|null = null;
 let packRefresh = 0;
+const filenameMode = $<HTMLSelectElement>('filename-mode'), filenamePrefix = $<HTMLInputElement>('filename-prefix');
+function validFilenamePrefix(input:string) {
+ const name=input.trim();
+ return !!name && name!=='.' && name!=='..' && new TextEncoder().encode(name).length<=180
+  && !Array.from(name).some(ch => /[<>:"/\\|?*]/u.test(ch) || /\p{Cc}/u.test(ch));
+}
 const format = $<HTMLSelectElement>('format'), quality = $<HTMLInputElement>('quality');
 const copySelect = $<HTMLInputElement>('copy-select'), quickSave = $<HTMLInputElement>('quick-save');
 const remember = $<HTMLInputElement>('remember'), cursor = $<HTMLInputElement>('cursor'), quickSaveNote = $('quick-save-note');
@@ -202,6 +209,14 @@ function render() {
  language.value = draft.ocrLanguage;
  interfaceLanguage.value = draft.interfaceLanguage;
  format.value = draft.saveFormat;
+ filenameMode.value = draft.filenameMode;
+ if (filenamePrefix.value !== draft.filenamePrefix) filenamePrefix.value = draft.filenamePrefix;
+ const numbered = draft.filenameMode === 'numbered';
+ const invalidFilename = numbered && !validFilenamePrefix(draft.filenamePrefix);
+ $('filename-detail').hidden = !numbered;
+ $('filename-preview').textContent = !numbered || invalidFilename ? '' :
+  t('Örnek dosya adı:')+' '+draft.filenamePrefix.trim()+'_1.'+(draft.saveFormat==='jpeg'?'jpg':'png');
+ filenamePrefix.setAttribute('aria-invalid', String(invalidFilename));
  quality.value = String(draft.jpegQuality);
  $('quality-value').textContent = new Intl.NumberFormat(draft.interfaceLanguage==='turkish'?'tr':'en',{style:'percent'}).format(draft.jpegQuality/100);
  $('quality-row').hidden = draft.saveFormat !== 'jpeg';
@@ -216,13 +231,14 @@ function render() {
  clearFullscreen.hidden = !draft.fullscreenShortcut;
  const conflict = !!draft.fullscreenShortcut && draft.fullscreenShortcut===draft.shortcut;
  const missingFolder = !!draft.fullscreenShortcut && !draft.saveDirectory;
- const invalid = conflict || missingFolder;
+ const invalid = conflict || missingFolder || invalidFilename;
  const available = shortcutAvailable && (!saved.fullscreenShortcut || fullscreenShortcutAvailable);
  save.disabled = !loaded || busy || !!recording || invalid || (same(draft,saved) && available);
  reset.disabled = !loaded || busy || same(draft, defaults);
  renderShortcut('shortcut');renderShortcut('fullscreenShortcut');
  const warning = conflict ? 'Yakalama sekmesinde iki kısayol için farklı tuşlar seç.'
-  : missingFolder ? 'Tam ekran kısayolu için Kaydetme sekmesinden bir klasör seç.' : '';
+  : missingFolder ? 'Tam ekran kısayolu için Kaydetme sekmesinden bir klasör seç.'
+  : invalidFilename ? 'Dosya adı olarak geçerli bir özel ad yaz.' : '';
  const changed = loaded && !same(draft,saved);
  status.textContent=t(message || (busy ? '' : warning || (changed ? 'Uygulanmamış değişiklikler' : '')));
  status.dataset.tone=(messageError || (!message && !busy && !!warning))?'error':'normal';
@@ -259,6 +275,8 @@ window.addEventListener('keyup',recordKey,true);
 clearFullscreen.addEventListener('click',()=>edit({fullscreenShortcut:null}));
 language.addEventListener('change',()=>edit({ocrLanguage:language.value as OcrLanguage}));
 interfaceLanguage.addEventListener('change',()=>edit({interfaceLanguage:interfaceLanguage.value as InterfaceLanguage}));
+filenameMode.addEventListener('change',()=>edit({filenameMode:filenameMode.value as FilenameMode}));
+filenamePrefix.addEventListener('input',()=>edit({filenamePrefix:filenamePrefix.value}));
 format.addEventListener('change',()=>edit({saveFormat:format.value as Format}));
 quality.addEventListener('input',()=>edit({jpegQuality:Number(quality.value)}));
 copySelect.addEventListener('change',()=>edit({copyOnSelect:copySelect.checked}));

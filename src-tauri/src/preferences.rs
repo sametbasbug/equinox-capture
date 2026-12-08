@@ -17,6 +17,8 @@ pub struct Preferences {
     pub copy_on_select: bool,
     pub quick_save: bool,
     pub save_format: SaveFormat,
+    pub filename_mode: FilenameMode,
+    pub filename_prefix: String,
     pub jpeg_quality: u8,
     pub save_directory: Option<PathBuf>,
     pub ocr_language: OcrLanguage,
@@ -51,6 +53,14 @@ impl SaveFormat {
     pub fn label(self) -> &'static str {
         match self { Self::Png => "PNG", Self::Jpeg => "JPEG" }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FilenameMode {
+    #[default]
+    Timestamp,
+    Numbered,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -93,6 +103,8 @@ impl Default for Preferences {
             copy_on_select: false,
             quick_save: false,
             save_format: SaveFormat::Png,
+            filename_mode: FilenameMode::Timestamp,
+            filename_prefix: crate::naming::DEFAULT_PREFIX.into(),
             jpeg_quality: 90,
             save_directory: None,
             ocr_language: OcrLanguage::Both,
@@ -128,6 +140,9 @@ impl Preferences {
             prefs.fullscreen_shortcut = None;
         }
         prefs.jpeg_quality = prefs.jpeg_quality.clamp(50, 100);
+        if !crate::naming::valid_prefix(&prefs.filename_prefix) {
+            prefs.filename_prefix = crate::naming::DEFAULT_PREFIX.into();
+        }
         Some(prefs)
     }
 
@@ -209,7 +224,7 @@ pub async fn get_preferences(window: WebviewWindow) -> Result<SettingsSnapshot, 
 pub async fn save_preferences(
     app: AppHandle,
     window: WebviewWindow,
-    preferences: Preferences,
+    mut preferences: Preferences,
 ) -> Result<SettingsSnapshot, String> {
     ensure_settings(&window)?;
     crate::ocr::ensure_language_installed(&app, preferences.ocr_language)?;
@@ -223,6 +238,13 @@ pub async fn save_preferences(
     }
     if !(50..=100).contains(&preferences.jpeg_quality) {
         return Err(l("JPEG kalitesi %50 ile %100 arasında olmalı.", "JPEG quality must be between 50% and 100%.").into());
+    }
+    preferences.filename_prefix = preferences.filename_prefix.trim().to_owned();
+    if !crate::naming::valid_prefix(&preferences.filename_prefix) {
+        if preferences.filename_mode == FilenameMode::Numbered {
+            return Err(l("Dosya adı olarak geçerli bir özel ad yaz.", "Enter a valid custom filename.").into());
+        }
+        preferences.filename_prefix = crate::naming::DEFAULT_PREFIX.into();
     }
     if (preferences.quick_save || full.is_some()) && preferences.save_directory.is_none() {
         return Err(l("Doğrudan kaydetmek için önce bir klasör seç.", "Choose a save folder before enabling direct save.").into());

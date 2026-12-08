@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.4
+
+- Keep timestamped screenshot filenames or use a custom name with the smallest unused number in the destination folder, on Windows and macOS.
+- Edit the suggested filename in the save dialog. Existing files are not overwritten.
+
+## 0.2.3
+
+- Add a Windows desktop shortcut and allow uninstall while Capture is running.
+- Fix Windows in-app updater startup. Updating from Windows 0.2.2 requires running the install command once.
+
 ## 0.2.2
 
 - Install and update from verified full ZIP archives, without launching a Windows setup executable.
@@ -26,4 +36,4 @@ First public release of Equinox Capture.
 - Turkish and English interface, grouped settings, and a new app icon.
 - Windows x64 installer and portable builds; Apple Silicon and Intel builds for macOS 14 or newer.
 
-Prebuilt packages are currently withdrawn while the installation experience is reviewed. The source tag remains published.
+The original setup bundles were withdrawn. The source tag remains published.

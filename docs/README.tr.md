@@ -36,7 +36,7 @@ PowerShell doğrulanmış ZIP paketini kullanıcı profiline doğrudan kurar; se
 
 Kurulum komutu platformuna uygun paketi indirir ve imzalı manifest ile SHA-256 değerini doğrular. Çalıştırmadan önce [kurulum betiklerinin kaynağına](../scripts/)distribution/) bakabilirsin.
 
-**Güncelleme:** 0.2.2 ve sonrasında **Ayarlar → Güncelleme** bölümünü kullan. Güncelleme tam paketi indirir; ara sürümleri kurman gerekmez. Daha eski sürümlerde Capture’ı kapatıp kurulum komutunu yeniden çalıştır. Ayarların ve OCR dil paketlerin korunur.
+**Güncelleme:** **Ayarlar → Güncelleme** bölümünü kullan. Windows’ta 0.2.2 kullanıyorsan Capture’dan çıkıp kurulum komutunu bir kez çalıştır. Güncelleme tam paketi indirir; ara sürümleri kurman gerekmez. Daha eski sürümlerde Capture’ı kapatıp kurulum komutunu yeniden çalıştır. Ayarların ve OCR dil paketlerin korunur.
 
 [GitHub Releases](https://github.com/sametbasbug/equinox-capture/releases) yalnızca kaynak kod arşivlerini içerir. Uygulamayı kurmak için yukarıdaki komutu kullan.
 
@@ -45,7 +45,7 @@ Kurulum komutu platformuna uygun paketi indirir ve imzalı manifest ile SHA-256 
 | Özellik | Ne işe yarar? |
 | --- | --- |
 | **Alan seç ve işaretle** | Seçimi taşı veya boyutlandır. Kalem, ok, çizgi, dikdörtgen, elips, metin ve pikselleştirme araçlarını kullan. |
-| **Kopyala veya kaydet** | Görüntüyü panoya al ya da PNG/JPEG olarak kaydet. İmlecin bulunduğu ekranı seçiciyi açmadan kaydetmek için ayrı bir kısayol ata. |
+| **Kopyala veya kaydet** | Görüntüyü panoya al ya da PNG/JPEG olarak tarih ve saatle veya özel ad ve ilk boş numarayla kaydet. İmlecin bulunduğu ekranı seçiciyi açmadan kaydetmek için ayrı bir kısayol ata. |
 | **Metni çevrimdışı al** | Türkçe ve İngilizce hazır. Japonca, Korece, Basitleştirilmiş ve Geleneksel Çinceyi **Ayarlar → Metin tanıma → Dil paketleri** bölümünden ayrı ayrı indir. |
 | **Kendi kısayolunu seç** | Ctrl veya Shift şart değil. Windows’ta `Numpad 5` iki Num Lock durumunda da çalışır. Kayıt klasörünü, biçimi ve arayüz dilini de ayarlayabilirsin. |
 

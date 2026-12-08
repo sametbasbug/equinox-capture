@@ -222,6 +222,10 @@ pub fn initialize_update_launch(app: &tauri::AppHandle) -> bool {
     #[cfg(not(any(windows, target_os = "macos")))]
     let completed = false;
 
+    #[cfg(windows)]
+    if std::env::var_os("CAPTURE_UPDATE_VERSION").is_some() {
+        eprintln!("capture: update launch {}", if completed { "accepted" } else { "not recognized" });
+    }
     app.manage(UpdateLaunch(std::sync::Mutex::new(completed.then_some(current))));
     completed
 }
@@ -230,7 +234,11 @@ pub fn initialize_update_launch(app: &tauri::AppHandle) -> bool {
 pub fn capture_update_completed(window: WebviewWindow) -> Result<Option<String>, String> {
     ensure_settings(&window)?;
     let update = window.state::<UpdateLaunch>();
-    Ok(update.0.lock().ok().and_then(|mut version| version.take()))
+    let version = update.0.lock().ok().and_then(|mut version| version.take());
+    if let Some(version) = &version {
+        eprintln!("capture: update tab received v{version}");
+    }
+    Ok(version)
 }
 
 #[cfg(windows)]
@@ -246,12 +254,13 @@ fn launched_by_windows_updater(app: &tauri::AppHandle, current: &str) -> bool {
         return false;
     }
     let Some(archive) = env::var_os("CAPTURE_UPDATE_ARCHIVE").map(PathBuf::from) else { return false; };
-    let temp = env::temp_dir();
-    let expected_archive = archive.file_name().is_some_and(|name| name == "capture.zip")
-        && archive.parent().is_some_and(|dir| {
-            dir.parent() == Some(temp.as_path()) && dir.file_name().and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("equinox-capture-update-"))
-        });
+    // The previous PowerShell process may have already deleted the staging
+    // folder. Its spelling can also differ from Rust's resolved temp folder.
+    // This is a cosmetic launch hint, not a path we read or trust for I/O.
+    let expected_archive = archive.is_absolute()
+        && archive.file_name().is_some_and(|name| name == "capture.zip")
+        && archive.parent().and_then(|dir| dir.file_name()).and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("equinox-capture-update-"));
     if !expected_archive {
         return false;
     }

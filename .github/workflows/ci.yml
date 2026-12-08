@@ -501,23 +501,27 @@ jobs:
             }
             $link
           }
-          # Reproduce the installed app launch environment used by the previous updater.
-          $env:CAPTURE_UPDATE_VERSION = $version
-          $env:CAPTURE_UPDATE_PARENT = [string]$PID
-          $env:CAPTURE_UPDATE_ARCHIVE = Join-Path ([IO.Path]::GetTempPath()) 'equinox-capture-update-package-check/capture.zip'
+          # Reproduce the previous updater's launch. Check the actual WebView
+          # receipt instead of relying on the console session's window title.
+          $launch = [Diagnostics.ProcessStartInfo]::new($exe)
+          $launch.UseShellExecute = $false
+          $launch.WorkingDirectory = $env:SystemRoot
+          $launch.RedirectStandardError = $true
+          $launch.Environment['CAPTURE_UPDATE_VERSION'] = $version
+          $launch.Environment['CAPTURE_UPDATE_PARENT'] = [string]$PID
+          $launch.Environment['CAPTURE_UPDATE_ARCHIVE'] = Join-Path ([IO.Path]::GetTempPath()) 'equinox-capture-update-package-check/capture.zip'
+          $running = [Diagnostics.Process]::Start($launch)
           try {
-            $running = Start-Process -FilePath $exe -WorkingDirectory $env:SystemRoot -PassThru
-          } finally {
-            Remove-Item Env:CAPTURE_UPDATE_VERSION, Env:CAPTURE_UPDATE_PARENT, Env:CAPTURE_UPDATE_ARCHIVE
-          }
-          try {
-            $deadline = [DateTime]::UtcNow.AddSeconds(9)
+            $deadline = [DateTime]::UtcNow.AddSeconds(12)
+            $reopened = $false
             do {
-              if ($running.WaitForExit(250)) { throw "The production app exited with code $($running.ExitCode)." }
-              $running.Refresh()
-              $reopened = $running.MainWindowTitle -match '^Equinox Capture.*(Ayarlar|Settings)$'
-            } until ($reopened -or [DateTime]::UtcNow -gt $deadline)
-            if (!$reopened) { throw 'Settings did not reopen after the update launch.' }
+              $line = $running.StandardError.ReadLineAsync()
+              $remaining = [Math]::Max(1, [int]($deadline - [DateTime]::UtcNow).TotalMilliseconds)
+              if (!$line.Wait($remaining) -or $null -eq $line.Result) { break }
+              Write-Host $line.Result
+              $reopened = $line.Result -eq "capture: update tab received v$version"
+            } until ($reopened -or [DateTime]::UtcNow -ge $deadline)
+            if (!$reopened) { throw 'The webview did not receive the installed version after the update launch.' }
             $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EquinoxCaptureManaged'
             $registered = (Get-ItemProperty -LiteralPath $key).UninstallString
             if ($registered -notmatch '^"([^"]+)" (.+)$') { throw 'Invalid registered uninstall command.' }

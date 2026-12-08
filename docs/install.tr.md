@@ -10,7 +10,7 @@ Windows 10/11 x64, Windows 11 ARM64 veya macOS 14+ (Apple Silicon ve Intel). Sis
 irm https://capture.sametbasbug.dev/install/install-equinox-capture.ps1 | iex
 ```
 
-PowerShell doğrulanmış ZIP paketini kullanıcı profiline doğrudan kurar; setup çalıştırmaz. Eski setup sürümünü kullanıyorsan geçişten önce kapatıp **Ayarlar → Uygulamalar** bölümünden eski kurulumu kaldır. Tercihlerin ve OCR dillerin için uygulama verilerini silme. Yeni kurulumu daha sonra uygulamadan çıktıktan sonra **Ayarlar → Uygulamalar → Yüklü uygulamalar → Equinox Capture** üzerinden kaldırabilirsin.
+PowerShell doğrulanmış ZIP paketini kullanıcı profiline doğrudan kurar; setup çalıştırmaz. Eski setup sürümünü kullanıyorsan geçişten önce kapatıp **Ayarlar → Uygulamalar** bölümünden eski kurulumu kaldır. Tercihlerin ve OCR dillerin için uygulama verilerini silme. Capture, Başlat menüsüne ve masaüstüne kısayol ekler. Kaldırmak için **Ayarlar → Uygulamalar → Yüklü uygulamalar → Equinox Capture** veya **Denetim Masası → Programlar ve Özellikler** yolunu kullan. Kaldırıcı Capture’ı kapatır ve kısayollarını siler; tercihlerini ve OCR dil paketlerini korur. v0.2.2 kullanıyorsan kaldırmadan önce sistem tepsisindeki Capture menüsünden **Çık**’ı seç.
 
 ## macOS · Terminal
 

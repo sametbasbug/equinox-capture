@@ -63,22 +63,83 @@ function Install-CaptureArchive {
         Remove-Item -LiteralPath $lock -Force -ErrorAction SilentlyContinue
     }
     $exe = Join-Path $dest 'equinox-capture.exe'
-    try {
-        $menu = [Environment]::GetFolderPath('Programs')
-        if ($menu -and [IO.Directory]::Exists($menu)) {
-            $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $menu 'Equinox Capture.lnk'))
+    foreach ($folder in @('Programs', 'DesktopDirectory')) {
+        try {
+            $location = [Environment]::GetFolderPath($folder)
+            if (!$location -or ![IO.Directory]::Exists($location)) { continue }
+            $link = Join-Path $location 'Equinox Capture.lnk'
+            $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+            if ((Test-Path -LiteralPath $link) -and $shortcut.TargetPath -ne $exe) {
+                Write-Warning "Leaving the existing shortcut at $link unchanged."
+                continue
+            }
             $shortcut.TargetPath = $exe
             $shortcut.WorkingDirectory = $dest
+            $shortcut.IconLocation = "$exe,0"
             $shortcut.Save()
-        }
-    } catch { Write-Warning "Capture is installed, but its Start menu shortcut could not be created: $_" }
+        } catch { Write-Warning "Capture is installed, but its $folder shortcut could not be created: $_" }
+    }
     try {
         $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EquinoxCaptureManaged'
         $uninstall = @'
-$ErrorActionPreference='Stop'; $base=[IO.Path]::Combine([Environment]::GetFolderPath('LocalApplicationData'),'Programs'); $dir=Join-Path $base 'Equinox Capture'; $mark=Join-Path $dir '.capture-managed'; if ((Get-Process -Name 'equinox-capture' -ErrorAction SilentlyContinue)) { throw 'Quit Equinox Capture from the tray before uninstalling.' }; if (([IO.File]::GetAttributes($base) -band 1024) -or ([IO.File]::GetAttributes($dir) -band 1024)) { throw 'Refusing to remove a redirected folder.' }; if ([IO.File]::ReadAllText($mark) -cne 'dev.sametbasbug.equinox-capture') { throw 'Capture installation marker is missing.' }; Remove-Item -LiteralPath $dir -Recurse -Force; $menu=[Environment]::GetFolderPath('Programs'); if ($menu) { $link=Join-Path $menu 'Equinox Capture.lnk'; if (Test-Path -LiteralPath $link) { $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($link); if ($shortcut.TargetPath -eq (Join-Path $dir 'equinox-capture.exe')) { Remove-Item -LiteralPath $link -Force } } }; Remove-Item -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EquinoxCaptureManaged' -Force
+$ErrorActionPreference = 'Stop'
+try {
+    $local = [Environment]::GetFolderPath('LocalApplicationData')
+    if (!$local -or ![IO.Path]::IsPathRooted($local)) { throw 'A normal Windows user profile is required.' }
+    $base = Join-Path $local 'Programs'
+    $dir = Join-Path $base 'Equinox Capture'
+    $exe = Join-Path $dir 'equinox-capture.exe'
+    foreach ($path in @($local, $base, $dir)) {
+        if ((Test-Path -LiteralPath $path) -and ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Refusing to remove a redirected folder.'
+        }
+    }
+    if (Test-Path -LiteralPath $dir) {
+        $lock = Join-Path $base '.equinox-capture-install.lock'
+        $guard = [IO.File]::Open($lock, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+        try {
+            $mark = Join-Path $dir '.capture-managed'
+            if (![IO.File]::Exists($mark) -or [IO.File]::ReadAllText($mark) -cne 'dev.sametbasbug.equinox-capture') {
+                throw 'Capture installation marker is missing.'
+            }
+            foreach ($process in @(Get-Process -Name 'equinox-capture' -ErrorAction SilentlyContinue)) {
+                try {
+                    if ($process.HasExited -or $process.Path -ne $exe) { continue }
+                    if (!$process.CloseMainWindow() -or !$process.WaitForExit(1000)) {
+                        if (!$process.HasExited) { $process.Kill() }
+                        if (!$process.WaitForExit(5000)) { throw 'Equinox Capture could not be closed.' }
+                    }
+                } finally { $process.Dispose() }
+            }
+            Remove-Item -LiteralPath $dir -Recurse -Force
+        } finally {
+            $guard.Dispose()
+            Remove-Item -LiteralPath $lock -Force -ErrorAction SilentlyContinue
+        }
+    }
+    foreach ($folder in @('Programs', 'DesktopDirectory')) {
+        $location = [Environment]::GetFolderPath($folder)
+        if (!$location) { continue }
+        $link = Join-Path $location 'Equinox Capture.lnk'
+        if (Test-Path -LiteralPath $link) {
+            $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+            if ($shortcut.TargetPath -eq $exe) { Remove-Item -LiteralPath $link -Force }
+        }
+    }
+    Remove-Item -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EquinoxCaptureManaged' -Force
+} catch {
+    $message = $_.Exception.Message
+    [Console]::Error.WriteLine($message)
+    if ([Environment]::UserInteractive -and !(Test-Path Env:CI)) {
+        Add-Type -AssemblyName System.Windows.Forms
+        [void][Windows.Forms.MessageBox]::Show($message, 'Equinox Capture', 'OK', 'Error')
+    }
+    exit 1
+}
 '@
         $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        $command = '"' + $powershell + '" -NoProfile -Command "' + $uninstall.Trim() + '"'
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($uninstall))
+        $command = '"' + $powershell + '" -NoProfile -WindowStyle Hidden -EncodedCommand ' + $encoded
         New-Item -Path $uninstallKey -Force | Out-Null
         foreach ($pair in @{
             DisplayName='Equinox Capture'; DisplayVersion=$Version; Publisher='Equinox';

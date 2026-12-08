@@ -10,7 +10,7 @@ Windows 10/11 x64, Windows 11 ARM64 or macOS 14+ (Apple Silicon and Intel). Run 
 irm https://capture.sametbasbug.dev/install/install-equinox-capture.ps1 | iex
 ```
 
-PowerShell installs the verified ZIP directly into your user profile; it does not run a setup executable. If you have the older setup-based Windows installation, quit it and remove that older entry from **Settings → Apps** before switching. Leave app data untouched to keep your preferences and OCR languages. To remove a direct installation, use **Settings → Apps → Installed apps → Equinox Capture** after quitting the app.
+PowerShell installs the verified ZIP directly into your user profile; it does not run a setup executable. If you have the older setup-based Windows installation, quit it and remove that older entry from **Settings → Apps** before switching. Leave app data untouched to keep your preferences and OCR languages. Capture adds shortcuts to the Start menu and desktop. To uninstall, use **Settings → Apps → Installed apps → Equinox Capture** or **Control Panel → Programs and Features**. The uninstaller closes Capture and removes its shortcuts without removing your preferences or OCR language packs. On v0.2.2, quit Capture from its tray menu before uninstalling.
 
 ## macOS · Terminal
 

@@ -1,0 +1,201 @@
+---
+import { Image, getImage } from 'astro:assets';
+import icon from '../../../src-tauri/icons/brand.webp';
+import capture from '../../../docs/capture-preview.png';
+import '../styles/site.css';
+
+interface Props { lang: 'en' | 'tr' }
+const { lang } = Astro.props;
+const tr = lang === 'tr';
+const github = 'https://github.com/sametbasbug/equinox-capture';
+const origin = 'https://capture.sametbasbug.dev';
+const canonical = new URL(tr ? '/tr/' : '/', origin);
+const favicon = await getImage({ src: icon, format: 'webp', width: 48, height: 48 });
+const t = tr ? {
+  skip: 'İçeriğe geç', title: 'Equinox Capture | Ekran görüntüsü ve çevrimdışı OCR',
+  description: 'Bir alan seç, işaretle ve kopyala. Windows ve macOS için açık kaynaklı ekran görüntüsü aracı.',
+  label: 'Windows ve macOS için', headline: ['Sadece gerekeni', 'yakala.'],
+  install: 'Capture’ı kur', source: 'Kaynak kodu', langLabel: 'English',
+  intro: 'Bir alan seç, önemli yeri işaretle, görüntüyü ya da içindeki metni kopyala.',
+  preview: 'Capture ile seçili alan ve işaretleme araçları', live: 'Uygulama içinden',
+  features: 'Kısayoldan panoya', featureTitle: 'Üç adımda, işin bitmiş.',
+  cards: [
+    ['01', 'Alanı seç', 'Kendi kısayolunu ata. Kenarları sürükleyip tam ihtiyacın olan alanı seç.'],
+    ['02', 'Önemli yeri işaretle', 'Ok, kalem ve metinle anlat; özel bilgileri pikselleştir.'],
+    ['03', 'Kopyala ya da kaydet', 'PNG veya JPEG olarak kaydet. Görüntüdeki metni çevrimdışı OCR ile kopyala.'],
+  ],
+  privacy: 'Görüntüler ve metin cihazında kalır. Hesap ve telemetri yok.',
+  installLabel: 'Başlangıç', installTitle: 'Her platform için bir komut.',
+  installIntro: 'Komutu kendi terminaline yapıştır. Node.js veya derleyici gerekmez.',
+  windows: 'Windows 10/11 x64 veya Windows 11 ARM64',
+  mac: 'macOS 14+ · Apple Silicon ve Intel',
+  copy: 'Kopyala', copied: 'Kopyalandı', copyError: 'Komutu seçip kopyalayabilirsin.',
+  update: 'Güncellemek için Capture’da Ayarlar → Güncelleme’yi aç.',
+  installer: 'Kurulum script’lerini incele', guide: 'Kurulum kılavuzu',
+  footer: 'Açık kaynak · AGPL-3.0', issues: 'Sorun bildir',
+} : {
+  skip: 'Skip to content', title: 'Equinox Capture | Screenshots and offline OCR',
+  description: 'Select a region, mark it up, and copy it. An open-source screenshot tool for Windows and macOS.',
+  label: 'For Windows and macOS', headline: ['Capture only', 'what matters.'],
+  install: 'Install Capture', source: 'Source code', langLabel: 'Türkçe',
+  intro: 'Select a region, mark what matters, then copy the image or the text inside it.',
+  preview: 'A region selected in Capture, with the annotation toolbar visible', live: 'Real app preview',
+  features: 'From shortcut to clipboard', featureTitle: 'Three steps and you’re done.',
+  cards: [
+    ['01', 'Select a region', 'Press your own shortcut, then drag and resize to get just the part you need.'],
+    ['02', 'Mark it up', 'Point with an arrow, add a note, or pixelate private information before sharing.'],
+    ['03', 'Copy or save', 'Save a PNG or JPEG, or copy the text in the image with offline OCR.'],
+  ],
+  privacy: 'Screenshots and text stay on your device. No account. No telemetry.',
+  installLabel: 'Get started', installTitle: 'One command per platform.',
+  installIntro: 'Paste the command into your terminal. No Node.js or compiler needed.',
+  windows: 'Windows 10/11 x64 or Windows 11 ARM64',
+  mac: 'macOS 14+ · Apple Silicon and Intel',
+  copy: 'Copy', copied: 'Copied', copyError: 'Select and copy the command manually.',
+  update: 'To update, open Settings → Update in Capture.',
+  installer: 'Inspect installer source', guide: 'Installation guide',
+  footer: 'Open source · AGPL-3.0', issues: 'Report an issue',
+};
+
+const platforms = [
+  { name: 'Windows', shell: 'PowerShell', requirements: t.windows, command: `irm ${origin}/install/install-equinox-capture.ps1 | iex` },
+  { name: 'macOS', shell: 'Terminal', requirements: t.mac, command: `curl -fsS ${origin}/install/install-equinox-capture.sh | /bin/bash` },
+];
+const featureIcons = [
+  'M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m13-5v4a1 1 0 0 1-1 1h-4M9 12h6m-3-3v6',
+  'm4 16 11-11a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5Zm9-9 4 4M4 16l4 4',
+  'M8 7V4h8v3M5 7h14v14H5zM8 14h8m-8 3h5',
+];
+---
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#171320" />
+    <title>{t.title}</title>
+    <meta name="description" content={t.description} />
+    <link rel="canonical" href={canonical.href} />
+    <link rel="alternate" hreflang="en" href={origin + '/'} />
+    <link rel="alternate" hreflang="tr" href={origin + '/tr/'} />
+    <link rel="alternate" hreflang="x-default" href={origin + '/'} />
+    <link rel="icon" type="image/webp" href={favicon.src} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={t.title} />
+    <meta property="og:description" content={t.description} />
+    <meta property="og:url" content={canonical.href} />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">{t.skip}</a>
+    <div class="hero-shell">
+      <header class="frame site-header flex items-center justify-between gap-4">
+        <a class="wordmark flex min-w-0 items-center gap-3" href={tr ? '/tr/' : '/'}>
+          <Image src={icon} alt="" width={40} height={40} />
+          <span>Equinox <strong>Capture</strong></span>
+        </a>
+        <nav class="flex items-center gap-4 sm:gap-7" aria-label={tr ? 'Ana gezinme' : 'Main navigation'}>
+          <a class="nav-source hidden sm:inline" href={github}>GitHub ↗</a>
+          <a class="language" href={tr ? '/' : '/tr/'} lang={tr ? 'en' : 'tr'} hreflang={tr ? 'en' : 'tr'}>{t.langLabel}</a>
+        </nav>
+      </header>
+
+      <main id="main">
+        <section class="frame hero-grid">
+          <div class="pitch">
+            <p class="eyebrow flex items-center gap-2"><span class="dot" aria-hidden="true"></span>{t.label}</p>
+            <h1>{t.headline[0]}<br /><em>{t.headline[1]}</em></h1>
+            <p class="intro">{t.intro}</p>
+            <div class="flex flex-wrap items-center gap-5">
+              <a class="button primary" href="#install">{t.install}<span aria-hidden="true">↓</span></a>
+              <a class="text-link" href={github}>{t.source}<span aria-hidden="true">↗</span></a>
+            </div>
+          </div>
+
+          <figure class="product-window min-w-0">
+            <div class="window-bar flex items-center justify-between gap-4">
+              <span class="window-lights flex items-center gap-1.5" aria-hidden="true"><i></i><i></i><i></i></span>
+              <figcaption>{t.live}</figcaption>
+              <span class="scope-mark" aria-hidden="true">⌜⌟</span>
+            </div>
+            <Image src={capture} alt={t.preview} width={1200} height={750} format="webp"
+              sizes="(max-width: 767px) calc(100vw - 40px), 680px" widths={[440, 680, 1000, 1200]}
+              loading="eager" fetchpriority="high" />
+          </figure>
+        </section>
+
+        <section class="features surface">
+          <div class="frame">
+            <p class="eyebrow section-label">{t.features}</p>
+            <h2>{t.featureTitle}</h2>
+            <div class="feature-grid">
+              {t.cards.map(([n,title,description], i) => (
+                <article class="feature">
+                  <div class="flex items-center justify-between">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={featureIcons[i]} /></svg>
+                    <span class="feature-no" aria-hidden="true">{n}</span>
+                  </div>
+                  <h3>{title}</h3>
+                  <p>{description}</p>
+                </article>
+              ))}
+            </div>
+            <p class="privacy"><span aria-hidden="true">◈</span>{t.privacy}</p>
+          </div>
+        </section>
+
+        <section id="install" class="install-section">
+          <div class="frame">
+            <p class="eyebrow section-label">{t.installLabel}</p>
+            <h2>{t.installTitle}</h2>
+            <p class="install-intro">{t.installIntro}</p>
+            <div class="install-grid">
+              {platforms.map(({ name, shell, requirements, command }) => (
+                <article class="install-card">
+                  <div class="flex items-start justify-between gap-3">
+                    <div><h3>{name}</h3><p>{requirements}</p></div>
+                    <span class="shell-label">{shell}</span>
+                  </div>
+                  <div class="command-block">
+                    <pre tabindex="0"><code>{command}</code></pre>
+                    <button hidden type="button" data-copy data-success={t.copied} data-failure={t.copyError} aria-label={`${t.copy} · ${name}`}>{t.copy}</button>
+                  </div>
+                  <p class="copy-status" aria-live="polite"></p>
+                </article>
+              ))}
+            </div>
+            <p class="update-note">{t.update}</p>
+            <div class="install-links flex flex-wrap gap-x-5 gap-y-2">
+              <a href={github + '/tree/main/scripts/distribution'}>{t.installer} ↗</a>
+              <a href={github + '/blob/main/docs/' + (tr ? 'install.tr.md' : 'install.md')}>{t.guide} ↗</a>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <footer class="frame site-footer flex flex-wrap items-center justify-between gap-4">
+      <span>Equinox Capture <span aria-hidden="true">·</span> {t.footer}</span>
+      <div class="flex gap-5"><a href={github}>GitHub ↗</a><a href={github + '/issues/new/choose'}>{t.issues} ↗</a></div>
+    </footer>
+
+    <script>
+      if (navigator.clipboard?.writeText) {
+        for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-copy]')) {
+          button.hidden = false;
+          button.addEventListener('click', async () => {
+            const card = button.closest('.install-card');
+            const status = card?.querySelector('.copy-status');
+            const command = card?.querySelector('code')?.textContent;
+            if (!status || !command) return;
+            try {
+              await navigator.clipboard.writeText(command);
+              status.textContent = button.dataset.success ?? '';
+            } catch {
+              status.textContent = button.dataset.failure ?? '';
+            }
+          });
+        }
+      }
+    </script>
+  </body>
+</html>

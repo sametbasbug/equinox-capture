@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths-ignore:
       - 'docs/**'
+      - 'website/**'
+      - '.github/workflows/website.yml'
       - 'README.md'
       - 'AGENTS.md'
       - 'CONTRIBUTING.md'

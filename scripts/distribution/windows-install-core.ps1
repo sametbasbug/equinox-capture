@@ -60,15 +60,23 @@ try {
                     }
                 }
             }
-            $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-            $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+            # Unlike Get-ItemPropertyValue in Windows PowerShell 5.1, these
+            # operations treat absent startup keys/values as a normal state.
+            $currentUser = [Microsoft.Win32.Registry]::CurrentUser
+            $run = $currentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run', $true)
             $name = 'EquinoxCaptureManaged'
-            $startup = Get-ItemPropertyValue -LiteralPath $run -Name $name -ErrorAction SilentlyContinue
-            if (!$startup -or $startup -eq ('"' + $exe + '"')) {
-                if ($startup) { Remove-ItemProperty -LiteralPath $run -Name $name }
-                if ($null -ne (Get-ItemPropertyValue -LiteralPath $approved -Name $name -ErrorAction SilentlyContinue)) {
-                    Remove-ItemProperty -LiteralPath $approved -Name $name
+            try {
+                $startup = if ($run) { $run.GetValue($name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) }
+                if ($null -eq $startup -or ($startup -is [string] -and $startup -eq ('"' + $exe + '"'))) {
+                    if ($null -ne $startup) { $run.DeleteValue($name, $false) }
+                    $approved = $currentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', $true)
+                    if ($approved) {
+                        try { $approved.DeleteValue($name, $false) }
+                        finally { $approved.Dispose() }
+                    }
                 }
+            } finally {
+                if ($run) { $run.Dispose() }
             }
             [IO.Directory]::Delete($dir, $true)
         } finally {
@@ -85,7 +93,8 @@ try {
             if ($shortcut.TargetPath -eq $exe) { Remove-Item -LiteralPath $link -Force }
         }
     }
-    Remove-Item -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EquinoxCaptureManaged' -Force
+    $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EquinoxCaptureManaged'
+    if (Test-Path -LiteralPath $uninstallKey) { Remove-Item -LiteralPath $uninstallKey -Force }
 } catch {
     $message = $_.Exception.Message
     [Console]::Error.WriteLine($message)

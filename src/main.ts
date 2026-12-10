@@ -35,7 +35,9 @@ const context=overlay.getContext('2d')!;
 const raster=frame.getContext('2d',{alpha:false})!;
 const color=root.querySelector<HTMLInputElement>('input[type=color]')!;
 let width=0,height=0,active:Rect|null=null,anchor:Point|null=null,move:{original:Rect;at:Point}|null=null;
-let resize:{original:Rect;h:-1|0|1;v:-1|0|1}|null=null;
+type Grip={h:-1|0|1;v:-1|0|1};
+let resize:(Grip & {original:Rect})|null=null;
+let pointer:Point|null=null;
 let tool:Tool='cursor',draft:Mark|null=null,marks:Mark[]=[], redo:Mark[]=[];
 let ready=false, working=false, notification=0;
 let editing:HTMLInputElement|null=null;
@@ -59,6 +61,27 @@ function imagePoint(e:PointerEvent) {
  return screenPoint({x:e.clientX,y:e.clientY},{x:view.x,y:view.y,w:view.width,h:view.height},{w:width,h:height});
 }
 function viewPoint(p:Point) {return {x:p.x*innerWidth/width,y:p.y*innerHeight/height};}
+// Use one CSS-pixel hit zone for both the hover hint and the actual drag.
+function resizeGrip(r:Rect,p:Point):Grip|null {
+ const nx=6*width/innerWidth, ny=6*height/innerHeight;
+ if(p.x<r.x-nx||p.x>r.x+r.w+nx||p.y<r.y-ny||p.y>r.y+r.h+ny)return null;
+ function side(value:number,start:number,size:number,pad:number):-1|0|1 {
+  const a=Math.abs(value-start),b=Math.abs(value-start-size);
+  return Math.min(a,b)>pad?0:a<=b?-1:1;
+ }
+ const h=side(p.x,r.x,r.w,nx),v=side(p.y,r.y,r.h,ny);
+ return h||v?{h,v}:null;
+}
+function updateCursor() {
+ let cursor='crosshair';
+ if(ready&&active&&pointer&&!anchor){
+  const grip=resize??(!move&&tool==='cursor'?resizeGrip(active,pointer):null);
+  if(grip)cursor=!grip.h?'ns-resize':!grip.v?'ew-resize':grip.h===grip.v?'nwse-resize':'nesw-resize';
+  else if(move||(tool==='cursor'&&contains(active,pointer)))cursor='move';
+  else if(tool==='text'&&contains(active,pointer))cursor='text';
+ }
+ if(hit.style.cursor!==cursor)hit.style.cursor=cursor;
+}
 function renderMark(ctx:CanvasRenderingContext2D,m:Mark, raster:CanvasImageSource) {
  const a=m.points[0], b=m.points.at(-1)!;
  const r=rect(a,b), scale=Math.max(1,width/1600);
@@ -92,6 +115,7 @@ function queueDraw() {
  });
 }
 function refresh() {
+ updateCursor();
  tip.hidden=!ready||!!active;sel.hidden=!active||active.w<1||active.h<1;
  // One mask is always in place, including before the first pointer event.
  shade.hidden=!sel.hidden;
@@ -108,7 +132,6 @@ function refresh() {
    Object.assign(bar.style,{left:clamp(p.x+size.x-bar.offsetWidth,8,innerWidth-bar.offsetWidth-8)+'px',
      top:clamp(below+bar.offsetHeight<innerHeight-8?below:p.y-bar.offsetHeight-9,8,innerHeight-bar.offsetHeight-8)+'px'});
  }
- hit.dataset.tool=tool;
  for(const [id] of tools)bar.querySelector('[data-action="'+id+'"]')?.setAttribute('aria-pressed',String(id===tool));
  (bar.querySelector('[data-action="undo"]') as HTMLButtonElement).disabled=!marks.length;
  (bar.querySelector('[data-action="redo"]') as HTMLButtonElement).disabled=!redo.length;
@@ -132,26 +155,20 @@ function addText(p:Point) {
 }
 hit.addEventListener('pointerdown', e=>{
  if(!ready||working||e.button!==0)return;
- const p=imagePoint(e);
+ const p=pointer=imagePoint(e);
  if(active&&contains(active,p)&&tool==='text'){addText(p);return;}
  hit.setPointerCapture(e.pointerId);
- if(active&&tool==='cursor'){
-   const near=6*width/innerWidth;
-   const r=active;
-   if(p.x>=r.x-near&&p.x<=r.x+r.w+near&&p.y>=r.y-near&&p.y<=r.y+r.h+near){
-     const h=Math.abs(p.x-r.x)<=near?-1:Math.abs(p.x-r.x-r.w)<=near?1:0;
-     const v=Math.abs(p.y-r.y)<=near?-1:Math.abs(p.y-r.y-r.h)<=near?1:0;
-     if(h||v){resize={original:{...r},h,v};refresh();return;}
-   }
- }
+ const grip=active&&tool==='cursor'?resizeGrip(active,p):null;
+ if(active&&grip){resize={original:{...active},...grip};refresh();return;}
  if(active&&contains(active,p)&&tool==='cursor')move={original:{...active},at:p};
  else if(active&&contains(active,p)&&tool!=='cursor')draft={tool,points:[p,p],color:color.value};
  else{tool='cursor';marks=[];redo=[];anchor=p;active=rect(p,p);}
  refresh();
 });
 hit.addEventListener('pointermove',e=>{
- if(!anchor&&!draft&&!move&&!resize)return;
- const p=imagePoint(e);
+ if(!ready)return;
+ const p=pointer=imagePoint(e);
+ if(!anchor&&!draft&&!move&&!resize){updateCursor();return;}
  if(anchor)active=rect(anchor,p);
  else if(resize){
    const o=resize.original;
@@ -172,7 +189,9 @@ hit.addEventListener('pointermove',e=>{
  }
  refresh();
 });
+hit.addEventListener('pointerleave',()=>{if(!resize&&!move){pointer=null;updateCursor();}});
 function finish(e:PointerEvent) {
+ pointer=e.type==='pointercancel'||!ready?null:imagePoint(e);
  if(hit.hasPointerCapture(e.pointerId))hit.releasePointerCapture(e.pointerId);
  if(draft&&e.type==='pointerup'){
   const a=draft.points[0],b=draft.points.at(-1)!;if(draft.points.length>2||Math.hypot(a.x-b.x,a.y-b.y)>2)add(draft);
@@ -184,7 +203,7 @@ function finish(e:PointerEvent) {
  if(autoCopy)void output('copy');
 }
 hit.addEventListener('pointerup',finish);hit.addEventListener('pointercancel',finish);
-function reset() {active=null;anchor=move=draft=resize=null;marks=[];redo=[];tool='cursor';refresh();}
+function reset() {pointer=null;active=null;anchor=move=draft=resize=null;marks=[];redo=[];tool='cursor';refresh();}
 async function dismiss(){
  if(working)return;
  if(native){

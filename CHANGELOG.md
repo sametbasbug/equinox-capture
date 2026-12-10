@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.6
+
+- Choose whether Capture starts in the background at sign-in on Windows and macOS.
+- See a directional resize cursor when hovering over selection edges and corners.
+
 ## 0.2.5
 
 - Return to the Update tab and confirm the installed version after a supported in-app upgrade.

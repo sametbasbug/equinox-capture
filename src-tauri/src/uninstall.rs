@@ -41,10 +41,10 @@ mod windows {
 
     const CORE: &str = include_str!("../../scripts/distribution/windows-install-core.ps1");
     const APP_ID: &str = "dev.sametbasbug.equinox-capture";
-    const MARKER: &str = ".capture-uninstall-v3";
+    const MARKER: &str = ".capture-uninstall-v4";
     const REPARSE: u32 = 0x400;
 
-    pub(super) fn managed_dir(app: &AppHandle) -> Option<PathBuf> {
+    pub(crate) fn managed_dir(app: &AppHandle) -> Option<PathBuf> {
         let local = app.path().local_data_dir().ok()?;
         let programs = local.join("Programs");
         let dest = programs.join("Equinox Capture");
@@ -115,7 +115,7 @@ mod windows {
 
     pub(super) fn refresh(app: &AppHandle) {
         let Some(dest) = managed_dir(app) else { return };
-        if std::fs::read_to_string(dest.join(MARKER)).is_ok_and(|m| m == "v3") {
+        if std::fs::read_to_string(dest.join(MARKER)).is_ok_and(|m| m == "v4") {
             return;
         }
         let Some((register, _)) = CORE.split_once("\nfunction Install-CaptureArchive") else { return };
@@ -132,6 +132,9 @@ mod windows {
             });
     }
 }
+
+#[cfg(windows)]
+pub(crate) use windows::managed_dir as managed_windows_dir;
 
 #[cfg(windows)]
 pub fn refresh_windows_entry(app: &AppHandle) {
@@ -177,6 +180,9 @@ fn uninstall(window: &WebviewWindow, app: &AppHandle) -> Result<(), String> {
         .save_directory
         .map(|p| p.canonicalize().unwrap_or(p))
         .unwrap_or_default();
+    if crate::startup::status(app).registered() {
+        crate::startup::set(app, false).map_err(|_| FAILED)?;
+    }
     Command::new("/bin/bash")
         .args(["-c", include_str!("../../scripts/distribution/macos-uninstall.sh"), "capture-uninstall"])
         .arg(&home)

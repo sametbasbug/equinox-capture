@@ -201,6 +201,7 @@ impl Settings {
 #[serde(rename_all = "camelCase")]
 pub struct SettingsSnapshot {
     preferences: Preferences,
+    startup: crate::startup::Status,
     shortcut_available: bool,
     fullscreen_shortcut_available: bool,
 }
@@ -217,7 +218,7 @@ pub async fn get_preferences(window: WebviewWindow) -> Result<SettingsSnapshot, 
     ensure_settings(&window)?;
     let state = window.state::<Settings>();
     let current = state.0.lock().map_err(|_| "Ayarlar okunamadı.")?;
-    Ok(SettingsSnapshot { preferences: current.0.clone(), shortcut_available: current.1[0], fullscreen_shortcut_available: current.1[1] })
+    Ok(SettingsSnapshot { startup: crate::startup::status(window.app_handle()), preferences: current.0.clone(), shortcut_available: current.1[0], fullscreen_shortcut_available: current.1[1] })
 }
 
 #[tauri::command]
@@ -225,6 +226,7 @@ pub async fn save_preferences(
     app: AppHandle,
     window: WebviewWindow,
     mut preferences: Preferences,
+    start_at_login: Option<bool>,
 ) -> Result<SettingsSnapshot, String> {
     ensure_settings(&window)?;
     crate::ocr::ensure_language_installed(&app, preferences.ocr_language)?;
@@ -260,10 +262,14 @@ pub async fn save_preferences(
         let old = [Some(current.0.shortcut.as_str()), current.0.fullscreen_shortcut.as_deref()];
         let new = [Some(preferences.shortcut.as_str()), preferences.fullscreen_shortcut.as_deref()];
         let available = current.1;
+        // A login-only edit must work even when another app owns the capture key.
+        let retry_shortcuts = start_at_login.is_none() || current.0 != preferences;
         let changed = std::array::from_fn::<_, 2, _>(|i| {
             let key = |value: Option<&str>| value.and_then(|value| parse_shortcut(value).ok());
-            key(old[i]) != key(new[i]) || (new[i].is_some() && !available[i])
+            key(old[i]) != key(new[i]) || (retry_shortcuts && new[i].is_some() && !available[i])
         });
+        let previous_startup = start_at_login.map(|_| crate::startup::status(&app));
+        let mut changed_startup = false;
         let mut removed = [false; 2];
         let mut added = [false; 2];
         let result = (|| -> Result<(), String> {
@@ -283,10 +289,19 @@ pub async fn save_preferences(
                     }
                 }
             }
+            if let (Some(desired), Some(previous)) = (start_at_login, previous_startup) {
+                crate::startup::set(&app, desired).map_err(|_| l("Başlangıç ayarı değiştirilemedi.", "Could not change the startup setting."))?;
+                changed_startup = previous.registered() != desired;
+            }
             preferences.write(&app).map_err(|_| l("Ayarlar diske yazılamadı.", "Settings could not be written to disk."))?;
             Ok(())
         })();
         if let Err(error) = result {
+            if changed_startup {
+                if let Some(previous) = previous_startup {
+                    let _ = crate::startup::set(&app, previous.registered());
+                }
+            }
             let mut restored = available;
             for i in 0..2 {
                 if added[i] { let _ = crate::unregister_shortcut(&app, new[i].unwrap(), i == 1); }
@@ -304,7 +319,7 @@ pub async fn save_preferences(
             crate::clear_remembered_selection(&app);
         }
         crate::refresh_language(&app, preferences.interface_language);
-        Ok(SettingsSnapshot { preferences, shortcut_available: available[0], fullscreen_shortcut_available: available[1] })
+        Ok(SettingsSnapshot { startup: crate::startup::status(&app), preferences, shortcut_available: available[0], fullscreen_shortcut_available: available[1] })
     })
     .await
     .map_err(|_| "Ayarlar kaydedilemedi.".to_string())?

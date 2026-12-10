@@ -60,6 +60,16 @@ try {
                     }
                 }
             }
+            $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+            $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+            $name = 'EquinoxCaptureManaged'
+            $startup = Get-ItemPropertyValue -LiteralPath $run -Name $name -ErrorAction SilentlyContinue
+            if (!$startup -or $startup -eq ('"' + $exe + '"')) {
+                if ($startup) { Remove-ItemProperty -LiteralPath $run -Name $name }
+                if ($null -ne (Get-ItemPropertyValue -LiteralPath $approved -Name $name -ErrorAction SilentlyContinue)) {
+                    Remove-ItemProperty -LiteralPath $approved -Name $name
+                }
+            }
             [IO.Directory]::Delete($dir, $true)
         } finally {
             $guard.Dispose()
@@ -116,7 +126,7 @@ function Register-CaptureUninstall {
         }
         New-ItemProperty -LiteralPath $uninstallKey -Name NoModify -Value 1 -PropertyType DWord -Force | Out-Null
         New-ItemProperty -LiteralPath $uninstallKey -Name NoRepair -Value 1 -PropertyType DWord -Force | Out-Null
-        [IO.File]::WriteAllText((Join-Path $dest '.capture-uninstall-v3'), 'v3')
+        [IO.File]::WriteAllText((Join-Path $dest '.capture-uninstall-v4'), 'v4')
     } finally {
         $guard.Dispose()
         Remove-Item -LiteralPath $lock -Force -ErrorAction SilentlyContinue

@@ -1,6 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod preferences;
+mod startup;
 mod naming;
 mod ocr;
 mod ocr_layout;
@@ -754,6 +755,12 @@ fn refresh_language(app: &AppHandle, language: InterfaceLanguage) {
 }
 
 fn main() {
+    #[cfg(windows)]
+    let _instance = match startup::instance() {
+        Ok(handle) => Some(handle),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return,
+        Err(error) => { eprintln!("Could not acquire Capture's tray instance: {error}"); None }
+    };
     tauri::Builder::default()
         .manage(Capture::default())
         .plugin(tauri_plugin_dialog::init())

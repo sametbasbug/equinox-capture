@@ -10,14 +10,15 @@ type Format = 'png' | 'jpeg';
 type FilenameMode = 'timestamp' | 'numbered';
 type ShortcutField = 'shortcut' | 'fullscreenShortcut';
 type Preferences = {
- shortcut: string; fullscreenShortcut: string | null;
+ startAtLogin: boolean; shortcut: string; fullscreenShortcut: string | null;
  rememberSelection: boolean; includeCursor: boolean; interfaceLanguage: InterfaceLanguage;
  saveDirectory: string | null; ocrLanguage: OcrLanguage;
  copyOnSelect: boolean; quickSave: boolean; saveFormat: Format; jpegQuality: number; filenameMode: FilenameMode; filenamePrefix: string;
 };
-type Snapshot = {preferences: Preferences; shortcutAvailable: boolean; fullscreenShortcutAvailable: boolean};
+type StartupStatus = 'off'|'on'|'needsApproval'|'unavailable';
+type Snapshot = {preferences: Omit<Preferences,'startAtLogin'>; startup: StartupStatus; shortcutAvailable: boolean; fullscreenShortcutAvailable: boolean};
 const defaults: Preferences = {
- shortcut:'CommandOrControl+Shift+2',fullscreenShortcut:null,rememberSelection:false,includeCursor:false,
+ startAtLogin:false,shortcut:'CommandOrControl+Shift+2',fullscreenShortcut:null,rememberSelection:false,includeCursor:false,
  interfaceLanguage:'turkish',saveDirectory:null,ocrLanguage:'both',
  copyOnSelect:false,quickSave:false,saveFormat:'png',jpegQuality:90,filenameMode:'timestamp',filenamePrefix:'Screenshot',
 };
@@ -41,6 +42,8 @@ function validFilenamePrefix(input:string) {
 }
 const format = $<HTMLSelectElement>('format'), quality = $<HTMLInputElement>('quality');
 const copySelect = $<HTMLInputElement>('copy-select'), quickSave = $<HTMLInputElement>('quick-save');
+const startAtLogin = $<HTMLInputElement>('start-at-login');
+let startup: StartupStatus = 'off';
 const remember = $<HTMLInputElement>('remember'), cursor = $<HTMLInputElement>('cursor'), quickSaveNote = $('quick-save-note');
 const save = $<HTMLButtonElement>('save'), reset = $<HTMLButtonElement>('reset'), clear = $<HTMLButtonElement>('clear');
 const path = $<HTMLOutputElement>('folder-path'), status = $('status');
@@ -243,6 +246,11 @@ function render() {
  $('quality-row').hidden = draft.saveFormat !== 'jpeg';
  copySelect.checked = draft.copyOnSelect;
  quickSave.checked = draft.quickSave;
+ startAtLogin.checked = draft.startAtLogin;
+ startAtLogin.disabled = startup==='unavailable';
+ $('startup-hint').textContent = t(startup==='unavailable' ? 'Başlangıç ayarı bu kurulumda kullanılamıyor.'
+  : startup==='needsApproval' && draft.startAtLogin ? (mac ? 'macOS onayı gerekiyor. Sistem Ayarları → Genel → Giriş Öğeleri bölümünden Capture’a izin ver.' : 'Windows başlangıcı engelliyor. Ayarlar → Uygulamalar → Başlangıç bölümünden Capture’a izin ver.')
+  : 'Pencere açmadan arka planda çalışır; yakalama kısayolun hazır olur.');
  remember.checked = draft.rememberSelection;
  cursor.checked = draft.includeCursor;
  quickSaveNote.hidden = !attemptedQuickSave;
@@ -265,7 +273,8 @@ function render() {
  status.dataset.tone=(messageError || (!message && !busy && !!warning))?'error':'normal';
 }
 function applySnapshot(s: Snapshot) {
- saved = {...s.preferences}; draft = {...saved};
+ startup = s.startup;
+ saved = {...s.preferences,startAtLogin:startup==='on'||startup==='needsApproval'}; draft = {...saved};
  shortcutAvailable = s.shortcutAvailable; fullscreenShortcutAvailable = s.fullscreenShortcutAvailable;
 }
 function edit(change: Partial<Preferences>) {
@@ -301,6 +310,7 @@ filenamePrefix.addEventListener('input',()=>edit({filenamePrefix:filenamePrefix.
 format.addEventListener('change',()=>edit({saveFormat:format.value as Format}));
 quality.addEventListener('input',()=>edit({jpegQuality:Number(quality.value)}));
 copySelect.addEventListener('change',()=>edit({copyOnSelect:copySelect.checked}));
+startAtLogin.addEventListener('change',()=>edit({startAtLogin:startAtLogin.checked}));
 remember.addEventListener('change',()=>edit({rememberSelection:remember.checked}));
 cursor.addEventListener('change',()=>edit({includeCursor:cursor.checked}));
 quickSave.addEventListener('change',()=>{
@@ -317,13 +327,14 @@ $('choose').addEventListener('click', async () => {
  } catch(e) {showStatus(String(e),true);}
  finally {busy=false;render();}
 });
-const mock = (preferences: Preferences): Snapshot => ({preferences,shortcutAvailable:true,fullscreenShortcutAvailable:!!preferences.fullscreenShortcut});
+const mock = (preferences: Preferences): Snapshot => ({preferences,startup:preferences.startAtLogin?'on':'off',shortcutAvailable:true,fullscreenShortcutAvailable:!!preferences.fullscreenShortcut});
 $('preferences').addEventListener('submit',async e=>{
  e.preventDefault();
  if(save.disabled)return;
  busy=true;showStatus('');render();
  try{
-  applySnapshot(native ? await invoke<Snapshot>('save_preferences',{preferences:draft}) : mock(draft));
+  const {startAtLogin,...preferences} = draft;
+  applySnapshot(native ? await invoke<Snapshot>('save_preferences',{preferences,startAtLogin:startAtLogin===saved.startAtLogin?null:startAtLogin}) : mock(draft));
   showStatus('Ayarlar kaydedildi.');
  }catch(e){showStatus(String(e),true);}
  finally{busy=false;render();}

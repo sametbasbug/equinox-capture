@@ -16,7 +16,7 @@
     <button id="tab-capture" role="tab" type="button" aria-selected="true" aria-controls="panel-capture">Yakalama</button>
     <button id="tab-save" role="tab" type="button" aria-selected="false" aria-controls="panel-save" tabindex="-1">Kaydetme</button>
     <button id="tab-ocr" role="tab" type="button" aria-selected="false" aria-controls="panel-ocr" tabindex="-1">Metin tanıma</button>
-    <button id="tab-interface" role="tab" type="button" aria-selected="false" aria-controls="panel-interface" tabindex="-1">Arayüz</button>
+    <button id="tab-interface" role="tab" type="button" aria-selected="false" aria-controls="panel-interface" tabindex="-1">Genel</button>
     <button id="tab-update" role="tab" type="button" aria-selected="false" aria-controls="panel-update" tabindex="-1">Güncelleme</button>
    </nav>
    <fieldset id="fields" disabled>
@@ -124,6 +124,11 @@
      </div>
     </section>
     <section class="group" id="panel-interface" role="tabpanel" aria-labelledby="tab-interface" tabindex="0" hidden>
+     <h2>Başlangıç</h2>
+     <div class="card"><div class="row">
+      <div><label for="start-at-login">Oturum açtığımda Capture’ı başlat</label><p id="startup-hint">Pencere açmadan arka planda çalışır; yakalama kısayolun hazır olur.</p></div>
+      <input type="checkbox" role="switch" class="switch" id="start-at-login" aria-describedby="startup-hint">
+     </div></div>
      <h2>Uygulama dili</h2>
      <div class="card"><div class="row">
       <div><label for="interface-language">Arayüz dili</label><p>Menülerin ve ayarların dilini değiştirir.</p></div>

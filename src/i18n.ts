@@ -1,6 +1,12 @@
 export type InterfaceLanguage = 'turkish'|'english';
 
 const english = new Map<string,string>([
+ ['Genel','General'],['Başlangıç','Startup'],
+ ['Oturum açtığımda Capture’ı başlat','Start Capture when I sign in'],
+ ['Pencere açmadan arka planda çalışır; yakalama kısayolun hazır olur.','Runs in the background so your capture shortcut is ready.'],
+ ['Başlangıç ayarı bu kurulumda kullanılamıyor.','The startup setting is unavailable for this installation.'],
+ ['macOS onayı gerekiyor. Sistem Ayarları → Genel → Giriş Öğeleri bölümünden Capture’a izin ver.','macOS approval required. Allow Capture in System Settings → General → Login Items.'],
+ ['Windows başlangıcı engelliyor. Ayarlar → Uygulamalar → Başlangıç bölümünden Capture’a izin ver.','Windows has disabled startup. Allow Capture in Settings → Apps → Startup.'],
  ['Equinox Capture · Ayarlar','Equinox Capture · Settings'],
  ['Güncelleme','Update'],['Uygulama güncellemeleri','App updates'],
  ['Kurulu sürüm','Installed version'],['Yeni sürüm','New version'],

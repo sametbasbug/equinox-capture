@@ -36,7 +36,7 @@ PowerShell doğrulanmış ZIP paketini kullanıcı profiline doğrudan kurar; se
 
 Kurulum komutu platformuna uygun paketi indirir ve imzalı manifest ile SHA-256 değerini doğrular. Çalıştırmadan önce [kurulum betiklerinin kaynağına](../scripts/)distribution/) bakabilirsin.
 
-**Güncelleme:** **Ayarlar → Güncelleme** bölümünü kullan. Windows’ta 0.2.2 kullanıyorsan Capture’dan çıkıp kurulum komutunu bir kez çalıştır. Güncelleme tam paketi indirir; ara sürümleri kurman gerekmez. Daha eski sürümlerde Capture’ı kapatıp kurulum komutunu yeniden çalıştır. Ayarların ve OCR dil paketlerin korunur.
+**Güncelleme:** **Ayarlar → Güncelleme** bölümünü kullan. Windows’ta 0.2.2, 0.2.6 veya 0.3.0 kullanıyorsan Capture’dan çıkıp kurulum komutunu bir kez çalıştır. Güncelleme tam paketi indirir; ara sürümleri kurman gerekmez. Daha eski sürümlerde Capture’ı kapatıp kurulum komutunu yeniden çalıştır. Ayarların ve OCR dil paketlerin korunur.
 
 [GitHub Releases](https://github.com/sametbasbug/equinox-capture/releases) yalnızca kaynak kod arşivlerini içerir. Uygulamayı kurmak için yukarıdaki komutu kullan.
 

@@ -36,7 +36,7 @@ PowerShell installs the verified ZIP directly into your user profile; it does no
 
 The installer downloads the package for your platform and verifies its signed manifest and SHA-256 hash. You can [inspect the installer source](scripts/distribution/) before running it.
 
-**Updates:** Use **Settings → Update**. On Windows 0.2.2, quit Capture and rerun the installation command once. Updates download the full package, so you can skip intermediate versions. On older versions, quit Capture and rerun the installation command. Your settings and OCR language packs are preserved.
+**Updates:** Use **Settings → Update**. On Windows 0.2.2, 0.2.6, or 0.3.0, quit Capture and rerun the installation command once. Do not uninstall first. Updates download the full package, so you can skip intermediate versions. On older versions, quit Capture and rerun the installation command. Your settings and OCR language packs are preserved.
 
 [GitHub Releases](https://github.com/sametbasbug/equinox-capture/releases) contains source archives only. To install the app, use the command above.
 

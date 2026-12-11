@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Fix in-app Windows updates failing before PowerShell started. Existing affected versions can run the official installation command once to update in place without losing settings or OCR packs.
+
 ## 0.3.0
 
 - Select a visible window by hovering over it and clicking, then use the usual annotation, copy, save, and OCR tools.

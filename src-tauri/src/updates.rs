@@ -540,27 +540,44 @@ try {
 }
 "#
     );
-    // Windows PowerShell expects UTF-16LE for EncodedCommand. This preserves
-    // script quoting across the native process boundary.
+    // Only the small loader goes on the Windows command line. The installer
+    // grows over time, and encoding it as a single argument can exceed the
+    // CreateProcess limit before PowerShell even starts. The input is the
+    // embedded, trusted script, not anything from the network or ZIP.
+    const LOADER: &str = r#"
+$reader = [IO.StreamReader]::new([Console]::OpenStandardInput(), [Text.Encoding]::UTF8)
+try { $source = $reader.ReadToEnd() } finally { $reader.Dispose() }
+& ([ScriptBlock]::Create($source))
+"#;
     let encoded = STANDARD.encode(
-        script
+        LOADER
             .encode_utf16()
             .flat_map(u16::to_le_bytes)
             .collect::<Vec<_>>(),
     );
-    Command::new(powershell)
+    let mut child = Command::new(powershell)
         .args(["-NoProfile", "-NonInteractive", "-EncodedCommand"])
         .arg(encoded)
         .current_dir(package.dir.path().parent().ok_or(INSTALL)?)
         .env("CAPTURE_UPDATE_ARCHIVE", &package.file)
         .env("CAPTURE_UPDATE_VERSION", version)
         .env("CAPTURE_UPDATE_PARENT", std::process::id().to_string())
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .creation_flags(0x0800_0000)
         .spawn()
         .map_err(|_| INSTALL)?;
+    // Closing stdin signals EOF; the script then waits for this process to
+    // exit. If the handoff fails, keep the current app running.
+    let sent = child.stdin.take().is_some_and(|mut input| {
+        input.write_all(script.as_bytes()).is_ok()
+    });
+    if !sent {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(INSTALL);
+    }
     let _ = package.dir.keep();
     Ok(())
 }

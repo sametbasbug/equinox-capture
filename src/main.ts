@@ -46,7 +46,7 @@ let serial=0, pickingWindow=false, remembered=false, hovered:Rect|null=null;
 let candidates:Rect[]|null=null, candidateRequest:Promise<void>|null=null, pickerFailed=false;
 const modeArea=$<HTMLButtonElement>('mode-area'),modeWindow=$<HTMLButtonElement>('mode-window'),modeHint=$('mode-hint');
 let editing:HTMLInputElement|null=null;
-let drawId=0;
+let refreshId=0, marksVisible=false;
 type CaptureOptions = {copyOnSelect:boolean; saveFormat:'png'|'jpeg'; jpegQuality:number};
 const defaultOptions:CaptureOptions={copyOnSelect:false,saveFormat:'png',jpegQuality:90};
 let copyOnSelect=false;
@@ -62,8 +62,8 @@ function rememberArea(){
 }
 
 function imagePoint(e:PointerEvent) {
- const view = frame.getBoundingClientRect();
- return screenPoint({x:e.clientX,y:e.clientY},{x:view.x,y:view.y,w:view.width,h:view.height},{w:width,h:height});
+ // The capture frame fills the viewport (#frame in style.css).
+ return screenPoint({x:e.clientX,y:e.clientY},{x:0,y:0,w:innerWidth,h:innerHeight},{w:width,h:height});
 }
 function viewPoint(p:Point) {return {x:p.x*innerWidth/width,y:p.y*innerHeight/height};}
 // Use one CSS-pixel hit zone for both the hover hint and the actual drag.
@@ -109,22 +109,27 @@ function renderMark(ctx:CanvasRenderingContext2D,m:Mark, raster:CanvasImageSourc
  }
  ctx.stroke();
 }
-function queueDraw() {
- if(drawId)return;
- drawId=requestAnimationFrame(()=>{
-   drawId=0;context.clearRect(0,0,width,height);
-   if(active) {context.save();context.beginPath();context.rect(active.x,active.y,active.w,active.h);context.clip();
-     for(const m of marks)renderMark(context,m,frame);
-     if(draft)renderMark(context,draft,frame);context.restore();
-   }
- });
+function drawMarks() {
+ const hasMarks=!!active&&(marks.length>0||!!draft);
+ if(!hasMarks&&!marksVisible)return;
+ context.clearRect(0,0,width,height);
+ marksVisible=hasMarks;
+ if(hasMarks&&active){
+  context.save();context.beginPath();context.rect(active.x,active.y,active.w,active.h);context.clip();
+  for(const m of marks)renderMark(context,m,frame);
+  if(draft)renderMark(context,draft,frame);
+  context.restore();
+ }
+}
+function queueRefresh() {
+ if(!refreshId)refreshId=requestAnimationFrame(refresh);
 }
 function pickAt(p:Point|null):Rect|null {
  return p&&candidates ? candidates.find(r=>p.x>=r.x&&p.x<r.x+r.w&&p.y>=r.y&&p.y<r.y+r.h)??null : null;
 }
 function updateWindowHover() {
  const next=pickAt(pointer);
- if(next!==hovered){hovered=next;refresh();}
+ if(next!==hovered){hovered=next;updateCursor();queueRefresh();}
 }
 function loadCandidates() {
  if(candidateRequest || candidates || pickerFailed || !native)return;
@@ -153,7 +158,9 @@ function chooseMode(windowMode:boolean){
 modeArea.addEventListener('click',()=>chooseMode(false));
 modeWindow.addEventListener('click',()=>chooseMode(true));
 function refresh() {
+ if(refreshId){cancelAnimationFrame(refreshId);refreshId=0;}
  updateCursor();
+ drawMarks();
  const visible=active??(pickingWindow?hovered:null);
  tip.hidden=!ready||(!!active&&!remembered);
  if(!tip.hidden){
@@ -182,7 +189,6 @@ function refresh() {
  for(const [id] of tools)bar.querySelector('[data-action="'+id+'"]')?.setAttribute('aria-pressed',String(id===tool));
  (bar.querySelector('[data-action="undo"]') as HTMLButtonElement).disabled=!marks.length;
  (bar.querySelector('[data-action="redo"]') as HTMLButtonElement).disabled=!redo.length;
- queueDraw();
 }
 function say(message:string,stay=false) {
  notice.textContent=t(message);notice.classList.toggle('shown',!!message);
@@ -243,7 +249,7 @@ hit.addEventListener('pointermove',e=>{
    const point={x:clamp(p.x,active.x,active.x+active.w),y:clamp(p.y,active.y,active.y+active.h)};
    if(draft.tool==='pen')draft.points.push(point);else draft.points[1]=point;
  }
- refresh();
+ queueRefresh();
 });
 hit.addEventListener('pointerleave',()=>{if(!resize&&!move){pointer=null;if(pickingWindow)updateWindowHover();else updateCursor();}});
 function finish(e:PointerEvent) {

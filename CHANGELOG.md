@@ -4,6 +4,7 @@
 
 - On first launch, follow the system’s preferred supported interface language. Existing language choices are kept.
 - Show a thin, contrasting border around pinned images without changing the image itself.
+- Reduce unnecessary overlay work while dragging, moving, and resizing a capture selection.
 
 ## 0.3.1
 

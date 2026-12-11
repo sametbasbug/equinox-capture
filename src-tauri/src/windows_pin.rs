@@ -57,6 +57,23 @@ impl Surface {
         }
     }
 }
+// Paint inside the client rectangle without changing the image or hit areas.
+unsafe fn paint_frame(dc: HDC, mut b: RECT, thickness: i32) {
+    let brush = GetStockObject(DC_BRUSH);
+    let previous_color = SetDCBrushColor(dc, 0x1a1a1a);
+    for color in [0x1a1a1a, 0xebebeb] {
+        SetDCBrushColor(dc, color);
+        for _ in 0..thickness {
+            FrameRect(dc, &b, brush);
+            b.left += 1;
+            b.top += 1;
+            b.right -= 1;
+            b.bottom -= 1;
+        }
+    }
+    SetDCBrushColor(dc, previous_color);
+}
+
 unsafe fn paint(hwnd: HWND, s: &Surface) {
     let mut ps = PAINTSTRUCT::default();
     let dc = BeginPaint(hwnd, &mut ps);
@@ -98,6 +115,7 @@ unsafe fn paint(hwnd: HWND, s: &Surface) {
         DIB_RGB_COLORS,
         SRCCOPY,
     );
+    paint_frame(dc, b, s.px(1).max(1));
     if s.hover.get() || s.drag.get().is_some() {
         let brush = SelectObject(dc, GetStockObject(DC_BRUSH));
         let pen = SelectObject(dc, GetStockObject(DC_PEN));

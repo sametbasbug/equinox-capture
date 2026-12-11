@@ -130,6 +130,48 @@ unsafe fn paint(hwnd: HWND, s: &Surface) {
     EndPaint(hwnd, &ps);
 }
 
+unsafe fn update_drag(hwnd: HWND, state: &Surface, drag: Drag, p: POINT) {
+    if matches!(drag.hit, Hit::Close) {
+        return;
+    }
+    let (dx, dy) = (p.x - drag.point.x, p.y - drag.point.y);
+    let (x, y) = (drag.rect.left, drag.rect.top);
+    let (ow, oh) = (drag.rect.right - x, drag.rect.bottom - y);
+    if matches!(drag.hit, Hit::Grip) {
+        let ratio = ow as f64 / oh.max(1) as f64;
+        let target = ow as f64
+            + if dx.abs() >= dy.abs() {
+                dx as f64
+            } else {
+                dy as f64 * ratio
+            };
+        let w = target
+            .max(state.px(36) as f64)
+            .max(state.px(36) as f64 * ratio)
+            .round() as i32;
+        let h = (w as f64 / ratio).round() as i32;
+        SetWindowPos(
+            hwnd,
+            null_mut(),
+            0,
+            0,
+            w,
+            h,
+            SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE,
+        );
+    } else {
+        SetWindowPos(
+            hwnd,
+            null_mut(),
+            x + dx,
+            y + dy,
+            0,
+            0,
+            SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE,
+        );
+    }
+}
+
 unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if msg == WM_MOUSEACTIVATE {
         return MA_NOACTIVATE as LRESULT;
@@ -168,6 +210,12 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             1
         }
         WM_MOUSEMOVE => {
+            if let Some(drag) = state.drag.get() {
+                let mut p = POINT::default();
+                if GetCursorPos(&mut p) != 0 {
+                    update_drag(hwnd, state, drag, p);
+                }
+            }
             if !state.hover.replace(true) {
                 let mut tracking = TRACKMOUSEEVENT {
                     cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
@@ -188,10 +236,6 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         }
         WM_LBUTTONDOWN => {
             let hit = hit_at_cursor();
-            if matches!(hit, Hit::Close) {
-                PostMessageW(hwnd, WM_CLOSE, 0, 0);
-                return 0;
-            }
             let mut point = POINT::default();
             let mut rect = RECT::default();
             if GetCursorPos(&mut point) != 0 && GetWindowRect(hwnd, &mut rect) != 0 {
@@ -204,7 +248,21 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             }
             0
         }
-        WM_LBUTTONUP | WM_CANCELMODE => {
+        WM_LBUTTONUP => {
+            if let Some(drag) = state.drag.take() {
+                let mut p = POINT::default();
+                if GetCursorPos(&mut p) != 0 {
+                    if matches!(drag.hit, Hit::Close) && matches!(hit_at_cursor(), Hit::Close) {
+                        PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                    } else {
+                        update_drag(hwnd, state, drag, p);
+                    }
+                }
+            }
+            KillTimer(hwnd, 1);
+            0
+        }
+        WM_CANCELMODE => {
             state.drag.set(None);
             KillTimer(hwnd, 1);
             0
@@ -214,46 +272,22 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 return 0;
             };
             let mut p = POINT::default();
-            if GetAsyncKeyState(VK_LBUTTON as i32) >= 0 || GetCursorPos(&mut p) == 0 {
+            let have_point = GetCursorPos(&mut p) != 0;
+            if GetAsyncKeyState(VK_LBUTTON as i32) >= 0 || !have_point {
                 state.drag.set(None);
                 KillTimer(hwnd, 1);
-                return 0;
-            }
-            let (dx, dy) = (p.x - drag.point.x, p.y - drag.point.y);
-            let (x, y) = (drag.rect.left, drag.rect.top);
-            let (ow, oh) = (drag.rect.right - x, drag.rect.bottom - y);
-            if matches!(drag.hit, Hit::Grip) {
-                let ratio = ow as f64 / oh.max(1) as f64;
-                let target = ow as f64
-                    + if dx.abs() >= dy.abs() {
-                        dx as f64
+                if have_point {
+                    if matches!(drag.hit, Hit::Close)
+                        && WindowFromPoint(p) == hwnd
+                        && matches!(hit_at_cursor(), Hit::Close)
+                    {
+                        PostMessageW(hwnd, WM_CLOSE, 0, 0);
                     } else {
-                        dy as f64 * ratio
-                    };
-                let w = target
-                    .max(state.px(36) as f64)
-                    .max(state.px(36) as f64 * ratio)
-                    .round() as i32;
-                let h = (w as f64 / ratio).round() as i32;
-                SetWindowPos(
-                    hwnd,
-                    null_mut(),
-                    0,
-                    0,
-                    w,
-                    h,
-                    SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE,
-                );
+                        update_drag(hwnd, state, drag, p);
+                    }
+                }
             } else {
-                SetWindowPos(
-                    hwnd,
-                    null_mut(),
-                    x + dx,
-                    y + dy,
-                    0,
-                    0,
-                    SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE,
-                );
+                update_drag(hwnd, state, drag, p);
             }
             0
         }

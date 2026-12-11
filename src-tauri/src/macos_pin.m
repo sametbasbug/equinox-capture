@@ -80,7 +80,10 @@
 - (void)resetCursorRects {
     [super resetCursorRects];
     [self addCursorRect:self.bounds cursor:NSCursor.openHandCursor];
-    [self addCursorRect:self.grip cursor:NSCursor.crosshairCursor];
+    NSCursor *resize=NSCursor.crosshairCursor;
+    if (@available(macOS 15.0, *))
+        resize=[NSCursor frameResizeCursorFromPosition:NSCursorFrameResizePositionBottomRight inDirections:NSCursorFrameResizeDirectionsAll];
+    [self addCursorRect:self.grip cursor:resize];
     if (!_close.hidden) [self addCursorRect:_close.frame cursor:NSCursor.pointingHandCursor];
 }
 - (void)drawRect:(NSRect)dirty {

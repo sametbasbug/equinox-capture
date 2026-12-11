@@ -94,6 +94,12 @@
     NSSize fit=NSMakeSize(scale*natural.width,scale*natural.height);
     [_image drawInRect:NSMakeRect((NSWidth(b)-fit.width)/2,(NSHeight(b)-fit.height)/2,fit.width,fit.height)
               fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:nil];
+    // Paint the frame over the displayed image, not into the exported bitmap.
+    // Adjacent dark and light edges keep the pin visible on any background.
+    [[NSColor colorWithWhite:0.10 alpha:1] setFill];
+    NSFrameRectWithWidth(b, 1);
+    [[NSColor colorWithWhite:0.92 alpha:1] setFill];
+    NSFrameRectWithWidth(NSInsetRect(b, 1, 1), 1);
     if (_hover || _resizing) {
         NSBezierPath *grip=[NSBezierPath bezierPath];
         for (int s=5;s<=11;s+=5) {

@@ -29,12 +29,45 @@ pub struct Preferences {
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum InterfaceLanguage {
-    #[default]
     Turkish,
+    #[default]
     English,
 }
 
 impl InterfaceLanguage {
+    fn system() -> Self {
+        #[cfg(target_os = "macos")]
+        {
+            extern "C" { fn capture_prefers_turkish() -> bool; }
+            if unsafe { capture_prefers_turkish() } { return Self::Turkish; }
+        }
+        #[cfg(windows)]
+        {
+            #[link(name = "kernel32")]
+            extern "system" {
+                fn GetUserPreferredUILanguages(flags: u32, count: *mut u32, names: *mut u16, size: *mut u32) -> i32;
+            }
+            const MUI_LANGUAGE_NAME: u32 = 0x8;
+            let (mut count, mut size) = (0, 0);
+            if unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, std::ptr::null_mut(), &mut size) } != 0
+                && (1..=32768).contains(&size)
+            {
+                let mut names = vec![0; size as usize];
+                if unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut count, names.as_mut_ptr(), &mut size) } != 0 {
+                    for name in names.split(|unit| *unit == 0).filter(|name| !name.is_empty()) {
+                        let locale = String::from_utf16_lossy(name);
+                        match locale.split('-').next().unwrap_or("").to_ascii_lowercase().as_str() {
+                            "tr" => return Self::Turkish,
+                            "en" => return Self::English,
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        Self::English
+    }
+
     pub fn label(self, tr: &'static str, en: &'static str) -> &'static str {
         match self { Self::Turkish => tr, Self::English => en }
     }
@@ -102,7 +135,7 @@ impl Default for Preferences {
             window_shortcut: None,
             remember_selection: false,
             include_cursor: false,
-            interface_language: InterfaceLanguage::Turkish,
+            interface_language: InterfaceLanguage::system(),
             copy_on_select: false,
             quick_save: false,
             save_format: SaveFormat::Png,
@@ -210,6 +243,7 @@ impl Settings {
 #[serde(rename_all = "camelCase")]
 pub struct SettingsSnapshot {
     preferences: Preferences,
+    default_interface_language: InterfaceLanguage,
     startup: crate::startup::Status,
     shortcut_available: bool,
     fullscreen_shortcut_available: bool,
@@ -228,7 +262,7 @@ pub async fn get_preferences(window: WebviewWindow) -> Result<SettingsSnapshot, 
     ensure_settings(&window)?;
     let state = window.state::<Settings>();
     let current = state.0.lock().map_err(|_| "Ayarlar okunamadı.")?;
-    Ok(SettingsSnapshot { startup: crate::startup::status(window.app_handle()), preferences: current.0.clone(), shortcut_available: current.1[0], fullscreen_shortcut_available: current.1[1], window_shortcut_available: current.1[2] })
+    Ok(SettingsSnapshot { default_interface_language: InterfaceLanguage::system(), startup: crate::startup::status(window.app_handle()), preferences: current.0.clone(), shortcut_available: current.1[0], fullscreen_shortcut_available: current.1[1], window_shortcut_available: current.1[2] })
 }
 
 #[tauri::command]
@@ -330,7 +364,7 @@ pub async fn save_preferences(
             crate::clear_remembered_selection(&app);
         }
         crate::refresh_language(&app, preferences.interface_language);
-        Ok(SettingsSnapshot { startup: crate::startup::status(&app), preferences, shortcut_available: available[0], fullscreen_shortcut_available: available[1], window_shortcut_available: available[2] })
+        Ok(SettingsSnapshot { default_interface_language: InterfaceLanguage::system(), startup: crate::startup::status(&app), preferences, shortcut_available: available[0], fullscreen_shortcut_available: available[1], window_shortcut_available: available[2] })
     })
     .await
     .map_err(|_| "Ayarlar kaydedilemedi.".to_string())?

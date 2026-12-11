@@ -1,5 +1,6 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod pin;
 mod preferences;
 mod window_pick;
 mod startup;
@@ -619,6 +620,11 @@ async fn export_png(app: AppHandle, window: tauri::WebviewWindow, request: Reque
         InvokeBody::Raw(bytes) if bytes.len() <= MAX_PNG && bytes.starts_with(header) => bytes.clone(),
         _ => return Err("Görüntü geçersiz veya çok büyük.".into()),
     };
+    if action == "pin" {
+        let bounds = request.headers().get("x-capture-region").and_then(|value| value.to_str().ok())
+            .and_then(pin::Region::parse).ok_or("Görüntü sabitlenemedi.")?;
+        return pin::open(window, png, bounds, prefs.interface_language).await;
+    }
     if action == "save" {
         let time = request.headers().get("x-capture-timestamp").and_then(|v| v.to_str().ok())
             .filter(|value| value.len() == 19 && value.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'-' | b'_')));

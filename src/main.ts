@@ -14,6 +14,7 @@ const glyph: Record<string,string> = {
  pixel:'<path d="M5 5h3v3H5zm6 0h3v3h-3zm6 0h2v3h-2zM5 11h3v3H5zm6 0h3v3h-3zm6 0h2v3h-2zM5 17h3v2H5zm6 0h3v2h-3zm6 0h2v2h-2z"/>',
  undo:'<path d="M8 5 3 10l5 5m-5-5h11a6 6 0 0 1 6 6v2"/>',
  redo:'<path d="m16 5 5 5-5 5m5-5H10a6 6 0 0 0-6 6v2"/>', copy:'<rect x="8" y="8" width="11" height="12" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/>',
+ pin:'<g transform="rotate(35 12 12)"><path d="M8 3h8l-1 6 3 3v2H6v-2l3-3zM12 14v7"/></g>',
  save:'<path d="M12 3v12m-4-4 4 4 4-4M4 17v3h16v-3"/>',
  close:'<path d="m6 6 12 12m0-12L6 18"/>',
  ocr:'<path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4M8 8h8m-4 0v8"/>',
@@ -26,7 +27,7 @@ root.innerHTML = '<canvas id="frame" aria-hidden="true"></canvas><div id="shade"
  '<div id="tip"><div id="mode" role="group" aria-label="Yakalama modu"><button id="mode-area" type="button" aria-pressed="true">Alan</button><button id="mode-window" type="button" aria-pressed="false">Pencere</button></div><span id="mode-hint">Sürükleyerek başla</span><kbd title="İptal">Esc</kbd></div>'+
  '<div id="measure" hidden></div><div id="bar" role="toolbar" aria-label="Yakalama araçları" hidden>'+
  tools.map(([id,label])=>button(id,label)).join('')+'<label id="colour" title="Çizim rengi"><input type="color" aria-label="Çizim rengi" value="#f05a67"></label><i></i>'+
- button('undo','Geri al')+button('redo','Yinele')+'<i></i>'+button('ocr','Metni al',true)+button('save','Kaydet',true)+button('copy','Kopyala',true)+button('close','Kapat')+'</div>'+
+ button('undo','Geri al')+button('redo','Yinele')+'<i></i>'+button('ocr','Metni al',true)+button('pin','Ekrana sabitle')+button('save','Kaydet',true)+button('copy','Kopyala',true)+button('close','Kapat')+'</div>'+
  '<output id="notice" aria-live="polite"></output>';
 const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
 const frame=$<HTMLCanvasElement>('frame'), overlay=$<HTMLCanvasElement>('marks'), hit=$('hit'), sel=$('selection');
@@ -291,7 +292,12 @@ async function output(action:string) {
    if(native){
      const now=new Date();
      const timestamp=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,19).replace('T','_').replaceAll(':','-');
-     const note=await invoke<string>('export_png',new Uint8Array(await blob.arrayBuffer()),{headers:{'x-capture-action':action,'x-capture-timestamp':timestamp}});
+     const headers:Record<string,string>={'x-capture-action':action,'x-capture-timestamp':timestamp};
+     if(action==='pin'){
+       const r=pixelBounds(active!,width,height);
+       headers['x-capture-region']=[r.x/width,r.y/height,r.w/width,r.h/height].join(',');
+     }
+     const note=await invoke<string>('export_png',new Uint8Array(await blob.arrayBuffer()),{headers});
      done=!!note&&action!=='ocr';say(note);
    } else if(action==='save'){
      const url=URL.createObjectURL(blob), link=document.createElement('a');
@@ -308,7 +314,7 @@ function action(id:string){
  if(id==='undo'){const m=marks.pop();if(m)redo.push(m);refresh();}
  else if(id==='redo'){const m=redo.pop();if(m)marks.push(m);refresh();}
  else if(id==='close')void dismiss();
- else if(['copy','save','ocr'].includes(id))void output(id);
+ else if(['copy','save','ocr','pin'].includes(id))void output(id);
 }
 bar.addEventListener('click',e=>{const b=(e.target as Element).closest<HTMLButtonElement>('button[data-action]');if(b)action(b.dataset.action!);});
 window.addEventListener('keydown',e=>{

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- On first launch, follow the system’s preferred supported interface language. Existing language choices are kept.
+- Show a thin, contrasting border around pinned images without changing the image itself.
+
 ## 0.3.1
 
 - Fix in-app Windows updates failing before PowerShell started. Existing affected versions can run the official installation command once to update in place without losing settings or OCR packs.

@@ -19,3 +19,16 @@ bool capture_set_login(bool enabled) {
         return enabled ? [service registerAndReturnError:NULL] : [service unregisterAndReturnError:NULL];
     }
 }
+
+
+// Preferred UI languages, not the region used for dates and numbers.
+bool capture_prefers_turkish(void) {
+    @autoreleasepool {
+        for (NSString *preferred in NSLocale.preferredLanguages) {
+            NSString *language = [NSLocale componentsFromLocaleIdentifier:preferred][NSLocaleLanguageCode];
+            if ([language isEqualToString:@"tr"]) return true;
+            if ([language isEqualToString:@"en"]) return false;
+        }
+        return false;
+    }
+}

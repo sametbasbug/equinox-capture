@@ -17,10 +17,10 @@ type Preferences = {
  copyOnSelect: boolean; quickSave: boolean; saveFormat: Format; jpegQuality: number; filenameMode: FilenameMode; filenamePrefix: string;
 };
 type StartupStatus = 'off'|'on'|'needsApproval'|'unavailable';
-type Snapshot = {preferences: Omit<Preferences,'startAtLogin'>; startup: StartupStatus; shortcutAvailable: boolean; fullscreenShortcutAvailable: boolean; windowShortcutAvailable: boolean};
+type Snapshot = {defaultInterfaceLanguage: InterfaceLanguage;preferences: Omit<Preferences,'startAtLogin'>; startup: StartupStatus; shortcutAvailable: boolean; fullscreenShortcutAvailable: boolean; windowShortcutAvailable: boolean};
 const defaults: Preferences = {
  startAtLogin:false,shortcut:'CommandOrControl+Shift+2',fullscreenShortcut:null,windowShortcut:null,rememberSelection:false,includeCursor:false,
- interfaceLanguage:'turkish',saveDirectory:null,ocrLanguage:'both',
+ interfaceLanguage:navigator.languages.map(tag=>tag.split('-')[0].toLowerCase()).find(base=>base==='tr'||base==='en')==='tr'?'turkish':'english',saveDirectory:null,ocrLanguage:'both',
  copyOnSelect:false,quickSave:false,saveFormat:'png',jpegQuality:90,filenameMode:'timestamp',filenamePrefix:'Screenshot',
 };
 const native = isTauri(), mac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -277,6 +277,7 @@ function render() {
  status.dataset.tone=(messageError || (!message && !busy && !!warning))?'error':'normal';
 }
 function applySnapshot(s: Snapshot) {
+ defaults.interfaceLanguage = s.defaultInterfaceLanguage;
  startup = s.startup;
  saved = {...s.preferences,startAtLogin:startup==='on'||startup==='needsApproval'}; draft = {...saved};
  shortcutAvailable = s.shortcutAvailable; fullscreenShortcutAvailable = s.fullscreenShortcutAvailable; windowShortcutAvailable = s.windowShortcutAvailable;
@@ -332,7 +333,7 @@ $('choose').addEventListener('click', async () => {
  } catch(e) {showStatus(String(e),true);}
  finally {busy=false;render();}
 });
-const mock = (preferences: Preferences): Snapshot => ({preferences,startup:preferences.startAtLogin?'on':'off',shortcutAvailable:true,fullscreenShortcutAvailable:!!preferences.fullscreenShortcut,windowShortcutAvailable:!!preferences.windowShortcut});
+const mock = (preferences: Preferences): Snapshot => ({defaultInterfaceLanguage:defaults.interfaceLanguage,preferences,startup:preferences.startAtLogin?'on':'off',shortcutAvailable:true,fullscreenShortcutAvailable:!!preferences.fullscreenShortcut,windowShortcutAvailable:!!preferences.windowShortcut});
 $('preferences').addEventListener('submit',async e=>{
  e.preventDefault();
  if(save.disabled)return;

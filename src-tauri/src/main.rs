@@ -1,6 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod preferences;
+mod window_pick;
 mod startup;
 mod naming;
 mod ocr;
@@ -23,7 +24,7 @@ use std::{
     process::{Command, Stdio},
     time::Instant,
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         mpsc::sync_channel,
         Mutex,
     },
@@ -83,6 +84,7 @@ fn primary_capture_monitor() -> Result<xcap::Monitor, String> {
 }
 #[derive(Default)]
 struct Capture {
+    overlay_id: AtomicUsize,
     serial: AtomicU64,
     busy: AtomicBool,
     saving: AtomicBool,
@@ -93,6 +95,7 @@ struct Capture {
 struct PendingFrame {
     serial: u64,
     rgba: Option<Vec<u8>>,
+    picker: Option<std::thread::JoinHandle<window_pick::Snapshot>>,
     requested: Instant,
 }
 
@@ -105,6 +108,7 @@ struct FrameInfo {
     copy_on_select: bool,
     interface_language: InterfaceLanguage,
     selection_key: Option<String>,
+    window_mode: bool,
 }
 
 const MAX_FRAME_PIXELS: u64 = 64_000_000;
@@ -224,7 +228,9 @@ fn clear_remembered_selection(app: &AppHandle) {
     }
 }
 
-fn begin(app: AppHandle) {
+fn begin(app: AppHandle) { begin_mode(app, false); }
+
+fn begin_mode(app: AppHandle, window_mode: bool) {
     let s = app.state::<Capture>();
     if !s.ready.load(Ordering::Acquire) || s.saving.load(Ordering::Acquire) || s.busy.swap(true, Ordering::AcqRel) {
         return;
@@ -267,20 +273,26 @@ fn begin(app: AppHandle) {
                     .set_size(PhysicalSize::new(w, h))
                     .map_err(|e| e.to_string())?;
             }
+            // Geometry belongs to this frozen frame. Keep it off the area hot path:
+            // regular selection never waits for enumeration or requests its result.
+            let overlay_id = s.overlay_id.load(Ordering::Relaxed);
+            let display = window_pick::Bounds { x: x.into(), y: y.into(), w: w.into(), h: h.into() };
+            let picker = std::thread::Builder::new().name("window-geometry".into())
+                .spawn(move || window_pick::collect(display, overlay_id)).ok();
             let selection_key = if prefs.remember_selection { monitor_key(&source) } else { None };
             let image = capture_pixels(&source, &prefs)?;
             validate_frame(&image)?;
             let (width, height) = image.dimensions();
 
             *s.frame.lock().map_err(|e| e.to_string())? = Some(PendingFrame {
-                serial, rgba: Some(image.into_raw()), requested,
+                serial, rgba: Some(image.into_raw()), requested, picker,
             });
             if cfg!(debug_assertions) {
                 eprintln!("capture: frame ready after {} ms", requested.elapsed().as_millis());
             }
             window
                 .emit("capture-frame", FrameInfo { serial, width, height, copy_on_select: prefs.copy_on_select,
-                    interface_language: prefs.interface_language, selection_key })
+                    interface_language: prefs.interface_language, selection_key, window_mode })
                 .map_err(|e| e.to_string())
         })();
         if let Err(message) = result {
@@ -312,6 +324,16 @@ fn get_frame(serial: u64, window: tauri::WebviewWindow, state: State<Capture>) -
         .map(Response::new)
         .ok_or_else(|| "Yakalama artık mevcut değil.".into())
 }
+#[tauri::command]
+async fn window_candidates(serial: u64, window: tauri::WebviewWindow, state: State<'_, Capture>) -> Result<window_pick::Snapshot, String> {
+    ensure_capture(&window)?;
+    let handle = state.frame.lock().map_err(|e| e.to_string())?.as_mut()
+        .filter(|frame| frame.serial == serial).and_then(|frame| frame.picker.take())
+        .ok_or("Pencere listesi alınamadı.")?;
+    tauri::async_runtime::spawn_blocking(move || handle.join().map_err(|_| "Pencere listesi alınamadı.".to_owned()))
+        .await.map_err(|_| "Pencere listesi alınamadı.".to_owned())?
+}
+
 #[tauri::command]
 fn show_capture(
     serial: u64,
@@ -642,40 +664,44 @@ fn ensure_capture(window: &tauri::WebviewWindow) -> Result<(), String> {
     }
 }
 
-fn activate_shortcut(app: &AppHandle, fullscreen: bool) {
+#[derive(Clone, Copy)]
+enum ShortcutAction { Area, Fullscreen, Window }
+const SHORTCUT_ACTIONS: [ShortcutAction; 3] = [ShortcutAction::Area, ShortcutAction::Fullscreen, ShortcutAction::Window];
+
+fn activate_shortcut(app: &AppHandle, action: ShortcutAction) {
     if !app.get_webview_window("settings").is_some_and(|window| window.is_focused().unwrap_or(false)) {
-        if fullscreen { save_fullscreen(app.clone()); } else { begin(app.clone()); }
+        match action { ShortcutAction::Area => begin(app.clone()), ShortcutAction::Fullscreen => save_fullscreen(app.clone()), ShortcutAction::Window => begin_mode(app.clone(), true) }
     }
 }
 
-fn register_primary_shortcut(app: &AppHandle, shortcut: Shortcut, fullscreen: bool) -> Result<(), String> {
+fn register_primary_shortcut(app: &AppHandle, shortcut: Shortcut, action: ShortcutAction) -> Result<(), String> {
     app.global_shortcut().on_shortcut(shortcut, move |app, _, event| {
         if event.state() == ShortcutState::Pressed {
-            activate_shortcut(app, fullscreen);
+            activate_shortcut(app, action);
         }
     }).map_err(|error| error.to_string())
 }
 
-fn register_shortcut(app: &AppHandle, shortcut: &str, fullscreen: bool) -> Result<(), String> {
+fn register_shortcut(app: &AppHandle, shortcut: &str, action: ShortcutAction) -> Result<(), String> {
     let key = shortcut.parse::<Shortcut>().map_err(|error| error.to_string())?;
     #[cfg(windows)]
-    windows_keypad::set_alias(app, &key, true, fullscreen)?;
-    if let Err(error) = register_primary_shortcut(app, key, fullscreen) {
+    windows_keypad::set_alias(app, &key, true, action)?;
+    if let Err(error) = register_primary_shortcut(app, key, action) {
         #[cfg(windows)]
-        let _ = windows_keypad::set_alias(app, &key, false, fullscreen);
+        let _ = windows_keypad::set_alias(app, &key, false, action);
         return Err(error);
     }
     Ok(())
 }
 
-fn unregister_shortcut(app: &AppHandle, shortcut: &str, fullscreen: bool) -> Result<(), String> {
+fn unregister_shortcut(app: &AppHandle, shortcut: &str, action: ShortcutAction) -> Result<(), String> {
     #[cfg(not(windows))]
-    let _ = fullscreen;
+    let _ = action;
     let key = shortcut.parse::<Shortcut>().map_err(|error| error.to_string())?;
     app.global_shortcut().unregister(key).map_err(|error| error.to_string())?;
     #[cfg(windows)]
-    if let Err(error) = windows_keypad::set_alias(app, &key, false, fullscreen) {
-        let _ = register_primary_shortcut(app, key, fullscreen);
+    if let Err(error) = windows_keypad::set_alias(app, &key, false, action) {
+        let _ = register_primary_shortcut(app, key, action);
         return Err(error);
     }
     Ok(())
@@ -699,6 +725,7 @@ fn disable_capture_animation(window: &tauri::WebviewWindow) {
 fn tray_menu(app: &AppHandle, language: InterfaceLanguage) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     MenuBuilder::new(app)
         .text("capture-area", language.label("Alan yakala", "Capture area"))
+        .text("capture-window", language.label("Pencere yakala", "Capture window"))
         .separator()
         .text("settings", language.label("Ayarlar…", "Settings…"))
         .text("quit", language.label("Çık", "Quit"))
@@ -779,6 +806,9 @@ fn main() {
             if let Some(window) = app.get_webview_window("capture") {
                 disable_capture_animation(&window);
             }
+            if let Some(window) = app.get_webview_window("capture") {
+                app.state::<Capture>().overlay_id.store(window_pick::overlay_id(&window), Ordering::Relaxed);
+            }
             app.manage(Settings::start(app.handle()));
             #[cfg(windows)]
             uninstall::refresh_windows_entry(app.handle());
@@ -799,6 +829,7 @@ fn main() {
                 .tooltip("Equinox Capture")
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "capture-area" => begin(app.clone()),
+                    "capture-window" => begin_mode(app.clone(), true),
                     "settings" => open_settings(app),
                     "quit" => app.exit(0),
                     _ => {}
@@ -812,6 +843,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             ready,
             get_frame,
+            window_candidates,
             show_capture,
             abort_capture,
             dismiss,

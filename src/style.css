@@ -49,3 +49,11 @@ kbd{font:11px ui-monospace,monospace;color:#ede5fb;border:1px solid #5c5368;bord
  #bar button{min-width:24px}
  #bar i{display:none}
 }
+
+#mode{display:inline-flex;gap:2px;padding:2px;border-radius:6px;background:#17151d;pointer-events:auto}
+#mode button{color:#d5cedf;background:transparent;border:1px solid transparent;border-radius:4px;padding:3px 9px;font:600 12px system-ui;cursor:pointer}
+#mode button[aria-pressed="true"]{color:#f3ecff;background:#443750;border-color:#69547e}
+#mode button:hover{background:#3a3344}
+#mode button:focus-visible{outline:2px solid var(--violet)}
+#tip{z-index:1;max-width:calc(100vw - 16px);width:max-content}
+#selection.preview::before,#selection.preview::after{display:none}

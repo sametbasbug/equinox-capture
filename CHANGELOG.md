@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Select a visible window by hovering over it and clicking, then use the usual annotation, copy, save, and OCR tools.
+- Pin the finished capture above other windows without saving a file. Move, resize, or close it when you’re done.
+
 ## 0.2.6
 
 - Choose whether Capture starts in the background at sign-in on Windows and macOS.

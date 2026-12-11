@@ -60,6 +60,8 @@ Screenshots and recognized text stay on your device. No account or telemetry. OC
 | Action | Shortcut or control |
 | --- | --- |
 | Capture a region | Windows: `Ctrl+Shift+2` · macOS: `⌘⇧2` |
+| Capture a window | Choose **Window** or press `W` in the selector, then click the window. Set an optional global shortcut in Settings. |
+| Pin the image | Click the pin icon in the selection toolbar. |
 | Copy the image | **Copy** or `Enter` |
 | Copy immediately after selecting | Drag while holding `Ctrl` on Windows or `⌘` on macOS |
 | Save the image | **Save** or `Ctrl/Cmd+S` |

@@ -60,6 +60,8 @@ Ekran görüntüleri ve tanınan metin cihazında kalır. Hesap ve telemetri yok
 | İşlem | Kısayol veya düğme |
 | --- | --- |
 | Alan yakala | Windows: `Ctrl+Shift+2` · macOS: `⌘⇧2` |
+| Pencere yakala | Seçicide **Pencere**’yi seç veya `W` tuşuna bas, sonra pencereye tıkla. İstersen Ayarlar’dan ayrı bir kısayol ata. |
+| Görüntüyü sabitle | Seçim araç çubuğundaki sabitleme simgesine tıkla. |
 | Görüntüyü kopyala | **Kopyala** veya `Enter` |
 | Seçimi anında kopyala | Alanı sürüklerken Windows’ta `Ctrl`, macOS’ta `⌘` basılı tut |
 | Görüntüyü kaydet | **Kaydet** veya `Ctrl/Cmd+S` |

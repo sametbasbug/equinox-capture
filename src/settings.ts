@@ -8,26 +8,28 @@ type OcrLanguage = 'both' | 'turkish' | 'english' | DownloadLanguage;
 type LanguagePack = {language: DownloadLanguage; bytes: number; installed: boolean};
 type Format = 'png' | 'jpeg';
 type FilenameMode = 'timestamp' | 'numbered';
-type ShortcutField = 'shortcut' | 'fullscreenShortcut';
+const shortcutFields = ['shortcut','windowShortcut','fullscreenShortcut'] as const;
+type ShortcutField = typeof shortcutFields[number];
 type Preferences = {
- startAtLogin: boolean; shortcut: string; fullscreenShortcut: string | null;
+ startAtLogin: boolean; shortcut: string; fullscreenShortcut: string | null; windowShortcut: string | null;
  rememberSelection: boolean; includeCursor: boolean; interfaceLanguage: InterfaceLanguage;
  saveDirectory: string | null; ocrLanguage: OcrLanguage;
  copyOnSelect: boolean; quickSave: boolean; saveFormat: Format; jpegQuality: number; filenameMode: FilenameMode; filenamePrefix: string;
 };
 type StartupStatus = 'off'|'on'|'needsApproval'|'unavailable';
-type Snapshot = {preferences: Omit<Preferences,'startAtLogin'>; startup: StartupStatus; shortcutAvailable: boolean; fullscreenShortcutAvailable: boolean};
+type Snapshot = {preferences: Omit<Preferences,'startAtLogin'>; startup: StartupStatus; shortcutAvailable: boolean; fullscreenShortcutAvailable: boolean; windowShortcutAvailable: boolean};
 const defaults: Preferences = {
- startAtLogin:false,shortcut:'CommandOrControl+Shift+2',fullscreenShortcut:null,rememberSelection:false,includeCursor:false,
+ startAtLogin:false,shortcut:'CommandOrControl+Shift+2',fullscreenShortcut:null,windowShortcut:null,rememberSelection:false,includeCursor:false,
  interfaceLanguage:'turkish',saveDirectory:null,ocrLanguage:'both',
  copyOnSelect:false,quickSave:false,saveFormat:'png',jpegQuality:90,filenameMode:'timestamp',filenamePrefix:'Screenshot',
 };
 const native = isTauri(), mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const fields = $<HTMLFieldSetElement>('fields');
-const presets = {shortcut:$<HTMLSelectElement>('preset'),fullscreenShortcut:$<HTMLSelectElement>('preset-fullscreen')};
-const buttons = {shortcut:$<HTMLButtonElement>('record'),fullscreenShortcut:$<HTMLButtonElement>('record-fullscreen')};
-const notes = {shortcut:$('shortcut-note'),fullscreenShortcut:$('fullscreen-note')};
+const presets = {shortcut:$<HTMLSelectElement>('preset'),windowShortcut:$<HTMLSelectElement>('preset-window'),fullscreenShortcut:$<HTMLSelectElement>('preset-fullscreen')};
+const buttons = {shortcut:$<HTMLButtonElement>('record'),windowShortcut:$<HTMLButtonElement>('record-window'),fullscreenShortcut:$<HTMLButtonElement>('record-fullscreen')};
+const notes = {shortcut:$('shortcut-note'),windowShortcut:$('window-note'),fullscreenShortcut:$('fullscreen-note')};
+const clearWindow = $<HTMLButtonElement>('clear-window');
 const clearFullscreen = $<HTMLButtonElement>('clear-fullscreen');
 const language = $<HTMLSelectElement>('language'), interfaceLanguage = $<HTMLSelectElement>('interface-language');
 const packRows = Array.from(document.querySelectorAll<HTMLElement>('[data-ocr-pack]'));
@@ -53,7 +55,7 @@ if (mac) for (const select of Object.values(presets)) {
  select.querySelector('option[value="Insert"]')?.remove();
 }
 let loaded = false, busy = false, recording: ShortcutField|null = null, attemptedQuickSave = false;
-let shortcutAvailable = true, fullscreenShortcutAvailable = false;
+let shortcutAvailable = true, fullscreenShortcutAvailable = false, windowShortcutAvailable = false;
 let saved = {...defaults}, draft = {...defaults};
 let message = '', messageError = false;
 type UpdateOffer = {version: string; sha: string; bytes: number};
@@ -181,10 +183,10 @@ function renderShortcut(field: ShortcutField) {
   const cap = document.createElement('kbd');
   cap.textContent = label; record.append(cap);
  });
- const available=field==='shortcut'?shortcutAvailable:fullscreenShortcutAvailable;
- const conflict=!!draft.fullscreenShortcut && draft.fullscreenShortcut===draft.shortcut;
+ const available=field==='shortcut'?shortcutAvailable:field==='windowShortcut'?windowShortcutAvailable:fullscreenShortcutAvailable;
+ const conflict=key && shortcutFields.some(other=>other!==field && draft[other]===key);
  const note = isRecording ? 'İptal etmek için Esc.' :
-  field==='fullscreenShortcut' && conflict ? 'Bu tuş alan seçmeye atanmış. Tam ekrana taşımak için alan kısayolunu değiştir.' :
+  conflict ? 'Her işlem için farklı bir kısayol seç.' :
   field==='fullscreenShortcut' && key && !draft.saveDirectory ? 'Bu kısayol için bir kayıt klasörü seç.' :
   !available && key && key===saved[field] ? 'Bu kısayol kullanılamıyor. Farklı bir tuş seçebilirsin.' :
   key && grabsTypingKey(key) ? 'Bu tuş tek başına atandığı için diğer uygulamalardaki normal işlevini devralabilir.' : '';
@@ -258,14 +260,16 @@ function render() {
  path.title = draft.saveDirectory ?? '';
  clear.hidden = !draft.saveDirectory;
  clearFullscreen.hidden = !draft.fullscreenShortcut;
- const conflict = !!draft.fullscreenShortcut && draft.fullscreenShortcut===draft.shortcut;
+ clearWindow.hidden = !draft.windowShortcut;
+ const assigned = shortcutFields.map(field=>draft[field]).filter(Boolean);
+ const conflict = new Set(assigned).size!==assigned.length;
  const missingFolder = !!draft.fullscreenShortcut && !draft.saveDirectory;
  const invalid = conflict || missingFolder || invalidFilename;
- const available = shortcutAvailable && (!saved.fullscreenShortcut || fullscreenShortcutAvailable);
+ const available = shortcutAvailable && (!saved.fullscreenShortcut || fullscreenShortcutAvailable) && (!saved.windowShortcut || windowShortcutAvailable);
  save.disabled = !loaded || busy || uninstalling || !!recording || invalid || (same(draft,saved) && available);
  reset.disabled = !loaded || busy || uninstalling || same(draft, defaults);
- renderShortcut('shortcut');renderShortcut('fullscreenShortcut');
- const warning = conflict ? 'Yakalama sekmesinde iki kısayol için farklı tuşlar seç.'
+ shortcutFields.forEach(renderShortcut);
+ const warning = conflict ? 'Her işlem için farklı bir kısayol seç.'
   : missingFolder ? 'Tam ekran kısayolu için Kaydetme sekmesinden bir klasör seç.'
   : invalidFilename ? 'Dosya adı olarak geçerli bir özel ad yaz.' : '';
  const changed = loaded && !same(draft,saved);
@@ -275,7 +279,7 @@ function render() {
 function applySnapshot(s: Snapshot) {
  startup = s.startup;
  saved = {...s.preferences,startAtLogin:startup==='on'||startup==='needsApproval'}; draft = {...saved};
- shortcutAvailable = s.shortcutAvailable; fullscreenShortcutAvailable = s.fullscreenShortcutAvailable;
+ shortcutAvailable = s.shortcutAvailable; fullscreenShortcutAvailable = s.fullscreenShortcutAvailable; windowShortcutAvailable = s.windowShortcutAvailable;
 }
 function edit(change: Partial<Preferences>) {
  draft = {...draft,...change};
@@ -290,7 +294,7 @@ function recordKey(e:KeyboardEvent) {
  const shortcut = recordShortcut(e);
  if (shortcut) {const field=recording;recording=null;edit({[field]:shortcut});}
 }
-for (const field of ['shortcut','fullscreenShortcut'] as const) {
+for (const field of shortcutFields) {
  const record=buttons[field];
  record.addEventListener('click',()=>{recording=recording===field?null:field;render();});
  record.addEventListener('blur',()=>{if(recording===field){recording=null;render();}});
@@ -302,6 +306,7 @@ for (const field of ['shortcut','fullscreenShortcut'] as const) {
 }
 window.addEventListener('keydown',recordKey,true);
 window.addEventListener('keyup',recordKey,true);
+clearWindow.addEventListener('click',()=>edit({windowShortcut:null}));
 clearFullscreen.addEventListener('click',()=>edit({fullscreenShortcut:null}));
 language.addEventListener('change',()=>edit({ocrLanguage:language.value as OcrLanguage}));
 interfaceLanguage.addEventListener('change',()=>edit({interfaceLanguage:interfaceLanguage.value as InterfaceLanguage}));
@@ -327,7 +332,7 @@ $('choose').addEventListener('click', async () => {
  } catch(e) {showStatus(String(e),true);}
  finally {busy=false;render();}
 });
-const mock = (preferences: Preferences): Snapshot => ({preferences,startup:preferences.startAtLogin?'on':'off',shortcutAvailable:true,fullscreenShortcutAvailable:!!preferences.fullscreenShortcut});
+const mock = (preferences: Preferences): Snapshot => ({preferences,startup:preferences.startAtLogin?'on':'off',shortcutAvailable:true,fullscreenShortcutAvailable:!!preferences.fullscreenShortcut,windowShortcutAvailable:!!preferences.windowShortcut});
 $('preferences').addEventListener('submit',async e=>{
  e.preventDefault();
  if(save.disabled)return;

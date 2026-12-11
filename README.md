@@ -45,6 +45,8 @@ The installer downloads the package for your platform and verifies its signed ma
 | Feature | What it does |
 | --- | --- |
 | **Select and annotate a region** | Move or resize the selection. Use pen, arrow, line, rectangle, ellipse, text, and pixelation tools. |
+| **Capture a window** | Switch to Window mode, point at a visible window, and click to select it. The usual annotation and OCR tools still work. |
+| **Pin an image** | Keep the selection, including annotations and pixelation, above other windows without saving a file. Drag, resize, or close it at any time. |
 | **Copy or save** | Copy the image to your clipboard or save it as PNG/JPEG with a timestamp or a custom name and the first free number. Assign a separate shortcut to save the display under the pointer without opening the selector. |
 | **Copy text offline** | Turkish and English are included. Download Japanese, Korean, Simplified Chinese, or Traditional Chinese individually under **Settings → Text recognition → Language packs**. |
 | **Set your own shortcuts** | Ctrl and Shift are optional. Windows supports `Numpad 5` in both Num Lock states. Set your save folder, image format, and interface language. |
@@ -58,6 +60,8 @@ Screenshots and recognized text stay on your device. No account or telemetry. OC
 | Action | Shortcut or control |
 | --- | --- |
 | Capture a region | Windows: `Ctrl+Shift+2` · macOS: `⌘⇧2` |
+| Capture a window | Choose **Window** or press `W` in the selector, then click the window. Set an optional global shortcut in Settings. |
+| Pin the image | Click the pin icon in the selection toolbar. |
 | Copy the image | **Copy** or `Enter` |
 | Copy immediately after selecting | Drag while holding `Ctrl` on Windows or `⌘` on macOS |
 | Save the image | **Save** or `Ctrl/Cmd+S` |

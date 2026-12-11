@@ -45,6 +45,8 @@ Kurulum komutu platformuna uygun paketi indirir ve imzalı manifest ile SHA-256 
 | Özellik | Ne işe yarar? |
 | --- | --- |
 | **Alan seç ve işaretle** | Seçimi taşı veya boyutlandır. Kalem, ok, çizgi, dikdörtgen, elips, metin ve pikselleştirme araçlarını kullan. |
+| **Pencere yakala** | Pencere moduna geç, görünür bir pencerenin üzerine gel ve seçmek için tıkla. İşaretleme ve OCR araçlarını kullanmaya devam edebilirsin. |
+| **Görüntüyü sabitle** | İşaretlemeler ve pikselleştirme dahil seçimi, dosya kaydetmeden diğer pencerelerin üstünde tut. İstediğinde taşı, boyutlandır veya kapat. |
 | **Kopyala veya kaydet** | Görüntüyü panoya al ya da PNG/JPEG olarak tarih ve saatle veya özel ad ve ilk boş numarayla kaydet. İmlecin bulunduğu ekranı seçiciyi açmadan kaydetmek için ayrı bir kısayol ata. |
 | **Metni çevrimdışı al** | Türkçe ve İngilizce hazır. Japonca, Korece, Basitleştirilmiş ve Geleneksel Çinceyi **Ayarlar → Metin tanıma → Dil paketleri** bölümünden ayrı ayrı indir. |
 | **Kendi kısayolunu seç** | Ctrl veya Shift şart değil. Windows’ta `Numpad 5` iki Num Lock durumunda da çalışır. Kayıt klasörünü, biçimi ve arayüz dilini de ayarlayabilirsin. |
@@ -58,6 +60,8 @@ Ekran görüntüleri ve tanınan metin cihazında kalır. Hesap ve telemetri yok
 | İşlem | Kısayol veya düğme |
 | --- | --- |
 | Alan yakala | Windows: `Ctrl+Shift+2` · macOS: `⌘⇧2` |
+| Pencere yakala | Seçicide **Pencere**’yi seç veya `W` tuşuna bas, sonra pencereye tıkla. İstersen Ayarlar’dan ayrı bir kısayol ata. |
+| Görüntüyü sabitle | Seçim araç çubuğundaki sabitleme simgesine tıkla. |
 | Görüntüyü kopyala | **Kopyala** veya `Enter` |
 | Seçimi anında kopyala | Alanı sürüklerken Windows’ta `Ctrl`, macOS’ta `⌘` basılı tut |
 | Görüntüyü kaydet | **Kaydet** veya `Ctrl/Cmd+S` |

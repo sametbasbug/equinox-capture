@@ -1,3 +1,4 @@
+use crate::{ShortcutAction, SHORTCUT_ACTIONS};
 use serde::{Deserialize, Serialize};
 use std::{io::Write, path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Manager, WebviewWindow};
@@ -11,6 +12,7 @@ const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+2";
 pub struct Preferences {
     pub shortcut: String,
     pub fullscreen_shortcut: Option<String>,
+    pub window_shortcut: Option<String>,
     pub remember_selection: bool,
     pub include_cursor: bool,
     pub interface_language: InterfaceLanguage,
@@ -97,6 +99,7 @@ impl Default for Preferences {
         Self {
             shortcut: DEFAULT_SHORTCUT.into(),
             fullscreen_shortcut: None,
+            window_shortcut: None,
             remember_selection: false,
             include_cursor: false,
             interface_language: InterfaceLanguage::Turkish,
@@ -139,6 +142,10 @@ impl Preferences {
         }) {
             prefs.fullscreen_shortcut = None;
         }
+        if prefs.window_shortcut.as_deref().is_some_and(|key| {
+            parse_shortcut(key).map_or(true, |win| [Some(prefs.shortcut.as_str()), prefs.fullscreen_shortcut.as_deref()]
+                .into_iter().flatten().any(|reserved| parse_shortcut(reserved).is_ok_and(|r| r == win)))
+        }) { prefs.window_shortcut = None; }
         prefs.jpeg_quality = prefs.jpeg_quality.clamp(50, 100);
         if !crate::naming::valid_prefix(&prefs.filename_prefix) {
             prefs.filename_prefix = crate::naming::DEFAULT_PREFIX.into();
@@ -178,18 +185,20 @@ fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|_| "Ayar klasörü bulunamadı.".into())
 }
 
-pub struct Settings(Mutex<(Preferences, [bool; 2])>);
+pub struct Settings(Mutex<(Preferences, [bool; 3])>);
 
 impl Settings {
     pub fn start(app: &AppHandle) -> Self {
         let prefs = Preferences::load(app);
-        let registered = crate::register_shortcut(app, &prefs.shortcut, false).is_ok();
+        let registered = crate::register_shortcut(app, &prefs.shortcut, ShortcutAction::Area).is_ok();
         if !registered {
             eprintln!("Global shortcut unavailable; use the tray menu.");
         }
         let full = prefs.fullscreen_shortcut.as_deref()
-            .is_some_and(|key| crate::register_shortcut(app, key, true).is_ok());
-        Self(Mutex::new((prefs, [registered, full])))
+            .is_some_and(|key| crate::register_shortcut(app, key, ShortcutAction::Fullscreen).is_ok());
+        let win = prefs.window_shortcut.as_deref()
+            .is_some_and(|key| crate::register_shortcut(app, key, ShortcutAction::Window).is_ok());
+        Self(Mutex::new((prefs, [registered, full, win])))
     }
 
     pub fn preferences(&self) -> Preferences {
@@ -204,6 +213,7 @@ pub struct SettingsSnapshot {
     startup: crate::startup::Status,
     shortcut_available: bool,
     fullscreen_shortcut_available: bool,
+    window_shortcut_available: bool,
 }
 
 pub(crate) fn ensure_settings(window: &WebviewWindow) -> Result<(), String> {
@@ -218,7 +228,7 @@ pub async fn get_preferences(window: WebviewWindow) -> Result<SettingsSnapshot, 
     ensure_settings(&window)?;
     let state = window.state::<Settings>();
     let current = state.0.lock().map_err(|_| "Ayarlar okunamadı.")?;
-    Ok(SettingsSnapshot { startup: crate::startup::status(window.app_handle()), preferences: current.0.clone(), shortcut_available: current.1[0], fullscreen_shortcut_available: current.1[1] })
+    Ok(SettingsSnapshot { startup: crate::startup::status(window.app_handle()), preferences: current.0.clone(), shortcut_available: current.1[0], fullscreen_shortcut_available: current.1[1], window_shortcut_available: current.1[2] })
 }
 
 #[tauri::command]
@@ -235,8 +245,9 @@ pub async fn save_preferences(
     let invalid = |_| l("Bu tuş kısayol olarak kullanılamıyor.", "This key cannot be used as a shortcut.");
     let area = parse_shortcut(&preferences.shortcut).map_err(invalid)?;
     let full = preferences.fullscreen_shortcut.as_deref().map(parse_shortcut).transpose().map_err(invalid)?;
-    if full == Some(area) {
-        return Err(l("İki işlem için farklı kısayollar seç.", "Choose different shortcuts for the two actions.").into());
+    let win = preferences.window_shortcut.as_deref().map(parse_shortcut).transpose().map_err(invalid)?;
+    if full == Some(area) || win == Some(area) || (win.is_some() && win == full) {
+        return Err(l("Her işlem için farklı bir kısayol seç.", "Choose a different shortcut for each action.").into());
     }
     if !(50..=100).contains(&preferences.jpeg_quality) {
         return Err(l("JPEG kalitesi %50 ile %100 arasında olmalı.", "JPEG quality must be between 50% and 100%.").into());
@@ -259,31 +270,31 @@ pub async fn save_preferences(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Settings>();
         let mut current = state.0.lock().map_err(|_| "Ayarlar okunamadı.")?;
-        let old = [Some(current.0.shortcut.as_str()), current.0.fullscreen_shortcut.as_deref()];
-        let new = [Some(preferences.shortcut.as_str()), preferences.fullscreen_shortcut.as_deref()];
+        let old = [Some(current.0.shortcut.as_str()), current.0.fullscreen_shortcut.as_deref(), current.0.window_shortcut.as_deref()];
+        let new = [Some(preferences.shortcut.as_str()), preferences.fullscreen_shortcut.as_deref(), preferences.window_shortcut.as_deref()];
         let available = current.1;
         // A login-only edit must work even when another app owns the capture key.
         let retry_shortcuts = start_at_login.is_none() || current.0 != preferences;
-        let changed = std::array::from_fn::<_, 2, _>(|i| {
+        let changed = std::array::from_fn::<_, 3, _>(|i| {
             let key = |value: Option<&str>| value.and_then(|value| parse_shortcut(value).ok());
             key(old[i]) != key(new[i]) || (retry_shortcuts && new[i].is_some() && !available[i])
         });
         let previous_startup = start_at_login.map(|_| crate::startup::status(&app));
         let mut changed_startup = false;
-        let mut removed = [false; 2];
-        let mut added = [false; 2];
+        let mut removed = [false; 3];
+        let mut added = [false; 3];
         let result = (|| -> Result<(), String> {
-            for i in 0..2 {
+            for i in 0..3 {
                 if changed[i] && available[i] {
-                    crate::unregister_shortcut(&app, old[i].unwrap(), i == 1)
+                    crate::unregister_shortcut(&app, old[i].unwrap(), SHORTCUT_ACTIONS[i])
                         .map_err(|_| l("Önceki kısayol kaldırılamadı.", "The previous shortcut could not be removed."))?;
                     removed[i] = true;
                 }
             }
-            for i in 0..2 {
+            for i in 0..3 {
                 if changed[i] {
                     if let Some(key) = new[i] {
-                        crate::register_shortcut(&app, key, i == 1)
+                        crate::register_shortcut(&app, key, SHORTCUT_ACTIONS[i])
                             .map_err(|_| l("Bu kısayol kullanılamıyor. Başka bir tuş seç.", "That shortcut is unavailable. Choose another key."))?;
                         added[i] = true;
                     }
@@ -303,11 +314,11 @@ pub async fn save_preferences(
                 }
             }
             let mut restored = available;
-            for i in 0..2 {
-                if added[i] { let _ = crate::unregister_shortcut(&app, new[i].unwrap(), i == 1); }
+            for i in 0..3 {
+                if added[i] { let _ = crate::unregister_shortcut(&app, new[i].unwrap(), SHORTCUT_ACTIONS[i]); }
             }
-            for i in 0..2 {
-                if removed[i] { restored[i] = crate::register_shortcut(&app, old[i].unwrap(), i == 1).is_ok(); }
+            for i in 0..3 {
+                if removed[i] { restored[i] = crate::register_shortcut(&app, old[i].unwrap(), SHORTCUT_ACTIONS[i]).is_ok(); }
             }
             current.1 = restored;
             return Err(error);
@@ -319,7 +330,7 @@ pub async fn save_preferences(
             crate::clear_remembered_selection(&app);
         }
         crate::refresh_language(&app, preferences.interface_language);
-        Ok(SettingsSnapshot { startup: crate::startup::status(&app), preferences, shortcut_available: available[0], fullscreen_shortcut_available: available[1] })
+        Ok(SettingsSnapshot { startup: crate::startup::status(&app), preferences, shortcut_available: available[0], fullscreen_shortcut_available: available[1], window_shortcut_available: available[2] })
     })
     .await
     .map_err(|_| "Ayarlar kaydedilemedi.".to_string())?

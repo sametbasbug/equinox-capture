@@ -39,6 +39,21 @@
        <p id="shortcut-note" class="full notice" aria-live="polite" hidden></p>
       </div>
       <div class="row">
+       <div><h3>Pencere seç</h3><p>Pencerenin üzerine gel ve düzenlemek için tıkla.</p></div>
+       <div class="shortcut">
+        <button id="record-window" type="button" aria-label="Pencere kısayolunu kaydet" aria-describedby="window-note" aria-pressed="false"></button>
+        <select id="preset-window" aria-label="Hazır pencere kısayolu">
+         <option value="">Hazır tuşlar</option>
+         <option value="Numpad5">Numpad 5</option>
+         <option value="Insert">Insert</option>
+         <option value="PrintScreen">Print Screen</option>
+         <option value="F8">F8</option>
+        </select>
+        <button id="clear-window" type="button" class="quiet" hidden>Kaldır</button>
+       </div>
+       <p id="window-note" class="full notice" aria-live="polite" hidden></p>
+      </div>
+      <div class="row">
        <div><h3>Tam ekranı kaydet</h3><p>İmlecin bulunduğu ekranı seçim açmadan kaydeder.</p></div>
        <div class="shortcut">
         <button id="record-fullscreen" type="button" aria-label="Tam ekran kısayolunu kaydet" aria-describedby="fullscreen-note" aria-pressed="false"></button>

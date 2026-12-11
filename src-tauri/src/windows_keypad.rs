@@ -18,7 +18,7 @@ use windows_sys::Win32::{
 const SUBCLASS: usize = 0x4341_5035;
 const HOTKEY_BASE: usize = 0x5B00;
 const MODIFIER_MASK: usize = 0x0F;
-const FULLSCREEN_FLAG: usize = 0x10;
+const ACTION_MASK: usize = 0x30;
 
 fn alias(shortcut: &Shortcut) -> Option<(usize, u32)> {
     if shortcut.key != Code::Numpad5 {
@@ -47,16 +47,18 @@ unsafe extern "system" fn window_proc(
     data: usize,
 ) -> LRESULT {
     if message == WM_HOTKEY
-        && (HOTKEY_BASE..=HOTKEY_BASE + (MODIFIER_MASK | FULLSCREEN_FLAG)).contains(&wparam)
+        && (HOTKEY_BASE..=HOTKEY_BASE + (MODIFIER_MASK | ACTION_MASK)).contains(&wparam)
         && (lparam as usize >> 16) & 0xFFFF == VK_CLEAR as usize
     {
         // SetWindowSubclass owns this Box until it sees WM_NCDESTROY.
         let app = &*(data as *const AppHandle);
-        crate::activate_shortcut(app, wparam & FULLSCREEN_FLAG != 0);
+        if let Some(action) = crate::SHORTCUT_ACTIONS.get((wparam & ACTION_MASK) >> 4) {
+            crate::activate_shortcut(app, *action);
+        }
         return 0;
     }
     if message == WM_NCDESTROY {
-        for id in HOTKEY_BASE..=HOTKEY_BASE + (MODIFIER_MASK | FULLSCREEN_FLAG) {
+        for id in HOTKEY_BASE..=HOTKEY_BASE + (MODIFIER_MASK | ACTION_MASK) {
             UnregisterHotKey(hwnd, id as i32);
         }
         RemoveWindowSubclass(hwnd, Some(window_proc), subclass);
@@ -65,11 +67,11 @@ unsafe extern "system" fn window_proc(
     DefSubclassProc(hwnd, message, wparam, lparam)
 }
 
-pub fn set_alias(app: &AppHandle, shortcut: &Shortcut, register: bool, fullscreen: bool) -> Result<(), String> {
+pub fn set_alias(app: &AppHandle, shortcut: &Shortcut, register: bool, action: crate::ShortcutAction) -> Result<(), String> {
     let Some((id, modifiers)) = alias(shortcut) else {
         return Ok(());
     };
-    let id = id | if fullscreen { FULLSCREEN_FLAG } else { 0 };
+    let id = id | ((action as usize) << 4);
     let (tx, rx) = mpsc::sync_channel(1);
     let handle = app.clone();
     app.run_on_main_thread(move || {

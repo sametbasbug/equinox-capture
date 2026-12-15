@@ -6,11 +6,13 @@ const HEADER: &str =
 
 struct Line {
     page: i32,
+    block: i32,
     left: i32,
     top: i32,
     width: i32,
     height: i32,
     words: usize,
+    first_word_width: i32,
     compact: String,
 }
 
@@ -52,17 +54,22 @@ fn layout(output: &str) -> Option<(&str, Vec<Line>)> {
         if rank == 4 {
             lines.push(Line {
                 page: numeric(1)?,
+                block: numeric(2)?,
                 left: numeric(6)?,
                 top: numeric(7)?,
                 width: numeric(8)?,
                 height: numeric(9)?,
                 words: 0,
+                first_word_width: 0,
                 compact: String::new(),
             });
         } else if rank == 5 {
             let line = lines.last_mut()?;
             let word = cells[11].trim();
             if !word.is_empty() {
+                if line.words == 0 {
+                    line.first_word_width = numeric(8)?;
+                }
                 line.words += 1;
                 line.compact
                     .extend(word.chars().filter(|ch| !ch.is_whitespace()));
@@ -138,6 +145,70 @@ fn soft_wrap(lines: &[Line], text: &[&str], index: usize) -> bool {
     gap <= tighter_gap + height / 3
 }
 
+fn sparse_pair(before: &Line, after: &Line) -> bool {
+    let h = before.height.max(after.height);
+    let step = after.top - before.top;
+    before.aligned(after)
+        && before.block.checked_add(1) == Some(after.block)
+        && step * 10 >= h * 9
+        && step * 10 <= h * 17
+}
+
+// Sparse OCR can report each row of a narrow text bubble as a separate block.
+// Only cross those boundaries in a run with an even line pitch and enough
+// evidence that the next word would not fit on the preceding visual line.
+fn sparse_wraps(lines: &[Line], text: &[&str]) -> Vec<bool> {
+    let mut joins = vec![false; lines.len().saturating_sub(1)];
+    let mut start = 0;
+    while start + 2 < lines.len() {
+        if !sparse_pair(&lines[start], &lines[start + 1])
+            || (start > 0
+                && lines[start - 1].page == lines[start].page
+                && lines[start - 1].block == lines[start].block)
+        {
+            start += 1;
+            continue;
+        }
+        let pitch = lines[start + 1].top - lines[start].top;
+        let tolerance = (lines[start].height / 5).max(2);
+        let mut end = start + 1;
+        while end < lines.len()
+            && sparse_pair(&lines[end - 1], &lines[end])
+            && (lines[end].top - lines[end - 1].top - pitch).abs() <= tolerance
+            && (lines[end].left - lines[start].left).abs() <= tolerance
+            && !(end + 1 < lines.len()
+                && lines[end].page == lines[end + 1].page
+                && lines[end].block == lines[end + 1].block)
+        {
+            end += 1;
+        }
+        if end - start < 3 {
+            start += 1;
+            continue;
+        }
+        let right_edge = lines[start..end].iter().map(Line::right).max().unwrap();
+        let mut prior_wraps = 0;
+        for i in start..end - 1 {
+            let (before, after) = (&lines[i], &lines[i + 1]);
+            let (left, right) = (text[i], text[i + 1]);
+            let closes_sentence = left.ends_with(['.', '?', '!', '…']);
+            let wraps = before.words >= 4
+                && after.words >= 2
+                && before.width >= before.height * 7
+                && !structured(left)
+                && !structured(right)
+                && !left.ends_with([':', ';', '-', '‐', '–', '—'])
+                && right.starts_with(char::is_alphabetic)
+                && before.right() + after.first_word_width > right_edge + before.height / 4
+                && (!closes_sentence || prior_wraps >= 2);
+            joins[i] = wraps;
+            prior_wraps = if wraps { prior_wraps + 1 } else { 0 };
+        }
+        start = end;
+    }
+    joins
+}
+
 /// Only rewrite gaps whose OCR geometry and original recognized text agree.
 pub fn reflow(output: &str) -> String {
     let Some((raw, lines)) = layout(output) else {
@@ -165,10 +236,11 @@ pub fn reflow(output: &str) -> String {
         return raw.to_owned();
     }
     let texts: Vec<_> = spans.iter().map(|(_, text)| *text).collect();
+    let sparse = sparse_wraps(&lines, &texts);
     let mut cursor = 0;
     let mut result = String::with_capacity(raw.len());
     for index in 0..spans.len().saturating_sub(1) {
-        if soft_wrap(&lines, &texts, index) {
+        if sparse[index] || soft_wrap(&lines, &texts, index) {
             let end = spans[index].0 + spans[index].1.len();
             result.push_str(&raw[cursor..end]);
             result.push(' ');

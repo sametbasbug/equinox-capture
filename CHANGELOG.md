@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3
+
+- Join wrapped OCR text in narrow chat bubbles without removing genuine paragraph breaks.
+
 ## 0.3.2
 
 - On first launch, follow the system’s preferred supported interface language. Existing language choices are kept.

@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$VcpkgExecutable,
     [Parameter(Mandatory = $true)][string]$InstallDirectory,
-    [ValidateSet("x64", "arm64")][string]$Architecture = "x64"
+    [ValidateSet("x64", "arm64")][string]$Architecture = "x64",
+    [switch]$DependenciesOnly
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -15,8 +16,26 @@ $cache = Join-Path $root '.ci-cache/vcpkg'
 New-Item -ItemType Directory -Force -Path $cache, $engine | Out-Null
 $env:VCPKG_BINARY_SOURCES = "clear;files,$cache,readwrite"
 $env:VCPKG_DISABLE_METRICS = '1'
-& $VcpkgExecutable install "--x-manifest-root=$root" "--x-install-root=$InstallDirectory" "--overlay-triplets=$root/scripts/vcpkg-triplets" "--triplet=$triplet" "--host-triplet=$hostTriplet" '--disable-metrics'
-if ($LASTEXITCODE -ne 0) { throw 'OCR dependencies did not build.' }
+$manifestRoot = $root
+if ($DependenciesOnly) {
+    # Keep the identical baseline, triplet, versions and feature selection, but
+    # postpone the final Tesseract port so this cold build fits the CI deadline.
+    $manifestRoot = Join-Path ([IO.Path]::GetTempPath()) ('capture-ocr-base-' + [guid]::NewGuid())
+    New-Item -ItemType Directory -Path $manifestRoot | Out-Null
+}
+try {
+    if ($DependenciesOnly) {
+        $manifest = Get-Content -Raw (Join-Path $root 'vcpkg.json') | ConvertFrom-Json
+        $manifest.dependencies = @($manifest.dependencies | Where-Object { $_.name -ne 'tesseract' })
+        if ($manifest.dependencies.Count -eq 0) { throw 'Missing OCR base dependencies.' }
+        $manifest | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 (Join-Path $manifestRoot 'vcpkg.json')
+    }
+    & $VcpkgExecutable install "--x-manifest-root=$manifestRoot" "--x-install-root=$InstallDirectory" "--overlay-triplets=$root/scripts/vcpkg-triplets" "--triplet=$triplet" "--host-triplet=$hostTriplet" '--disable-metrics'
+    if ($LASTEXITCODE -ne 0) { throw 'OCR dependencies did not build.' }
+} finally {
+    if ($DependenciesOnly) { Remove-Item -LiteralPath $manifestRoot -Recurse -Force }
+}
+if ($DependenciesOnly) { return }
 $installed = Join-Path $InstallDirectory $triplet
 $staged = Join-Path $engine 'tesseract.exe'
 Copy-Item -LiteralPath (Join-Path $installed 'tools/tesseract/tesseract.exe') -Destination $staged

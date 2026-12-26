@@ -361,7 +361,9 @@ jobs:
             src-tauri/target/${{ matrix.rust_target }}/release/deps
             src-tauri/target/${{ matrix.rust_target }}/release/.fingerprint
           key: ${{ steps.deps-key.outputs.key }}
-          restore-keys: ${{ steps.deps-key.outputs.prefix }}
+          restore-keys: |
+            ${{ matrix.phase == 'rust' && format('{0}-partial-', steps.deps-key.outputs.key) || '' }}
+            ${{ matrix.phase == 'rust' && steps.deps-key.outputs.prefix || '' }}
       - name: Identify compatible OCR cache
         id: ocr-compatibility
         if: matrix.phase != 'rust'
@@ -422,11 +424,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'vcpkg bootstrap failed' }
           ./scripts/stage-windows-ocr.ps1 -Architecture $env:CAPTURE_ARCH -VcpkgExecutable './.vcpkg/vcpkg.exe' -InstallDirectory (Join-Path $env:RUNNER_TEMP 'capture-vcpkg-installed')
       - name: Prepare optimized Rust dependencies without bundle resources
+        id: prepare-rust
         if: matrix.phase == 'rust' && steps.release-deps.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           node scripts/prepare-cargo-cache.mjs
-          cargo +stable build --release --locked --manifest-path src-tauri/Cargo.toml --target $env:RUST_TARGET --features custom-protocol
+          ./scripts/prepare-windows-rust-cache.ps1
       - name: Admit only prepared production inputs
         if: matrix.phase == 'package'
         shell: pwsh
@@ -598,7 +601,11 @@ jobs:
             src-tauri/target/${{ matrix.rust_target }}/release/build
             src-tauri/target/${{ matrix.rust_target }}/release/deps
             src-tauri/target/${{ matrix.rust_target }}/release/.fingerprint
-          key: ${{ steps.deps-key.outputs.key }}
+          key: ${{ steps.prepare-rust.outputs.complete == 'true' && steps.deps-key.outputs.key || format('{0}-partial-{1}-{2}', steps.deps-key.outputs.key, github.run_id, github.run_attempt) }}
+      - name: Report incomplete Rust preparation
+        if: matrix.phase == 'rust' && steps.prepare-rust.outputs.complete == 'false'
+        shell: pwsh
+        run: throw 'Partial dependency objects cached. Run prepare_cache=true again to finish; packaging requires the complete exact cache.'
 
       - name: Save verified OCR engine
         if: github.ref == 'refs/heads/main' && matrix.phase == 'ocr' && steps.ocr-ready.outputs.ready != 'true'

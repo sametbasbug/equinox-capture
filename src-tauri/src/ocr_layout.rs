@@ -7,12 +7,16 @@ const HEADER: &str =
 struct Line {
     page: i32,
     block: i32,
+    paragraph: i32,
     left: i32,
     top: i32,
     width: i32,
     height: i32,
     words: usize,
     first_word_width: i32,
+    word_right: i32,
+    max_word_gap: i32,
+    first_confidence: f32,
     compact: String,
 }
 
@@ -55,12 +59,16 @@ fn layout(output: &str) -> Option<(&str, Vec<Line>)> {
             lines.push(Line {
                 page: numeric(1)?,
                 block: numeric(2)?,
+                paragraph: numeric(3)?,
                 left: numeric(6)?,
                 top: numeric(7)?,
                 width: numeric(8)?,
                 height: numeric(9)?,
                 words: 0,
                 first_word_width: 0,
+                word_right: 0,
+                max_word_gap: 0,
+                first_confidence: 0.0,
                 compact: String::new(),
             });
         } else if rank == 5 {
@@ -69,7 +77,11 @@ fn layout(output: &str) -> Option<(&str, Vec<Line>)> {
             if !word.is_empty() {
                 if line.words == 0 {
                     line.first_word_width = numeric(8)?;
+                    line.first_confidence = cells[10].parse().unwrap_or(100.0);
+                } else {
+                    line.max_word_gap = line.max_word_gap.max(numeric(6)? - line.word_right);
                 }
+                line.word_right = numeric(6)? + numeric(8)?;
                 line.words += 1;
                 line.compact
                     .extend(word.chars().filter(|ch| !ch.is_whitespace()));
@@ -209,12 +221,7 @@ fn sparse_wraps(lines: &[Line], text: &[&str]) -> Vec<bool> {
     joins
 }
 
-/// Only rewrite gaps whose OCR geometry and original recognized text agree.
-pub fn reflow(output: &str) -> String {
-    let Some((raw, lines)) = layout(output) else {
-        return output.trim().to_owned();
-    };
-    let raw = raw.trim();
+fn matched_spans<'a>(raw: &'a str, lines: &[Line]) -> Option<Vec<(usize, &'a str)>> {
     let mut spans = Vec::new();
     let mut offset = 0;
     for row in raw.split_inclusive('\n') {
@@ -233,8 +240,104 @@ pub fn reflow(output: &str) -> String {
                 .eq(text.chars().filter(|c| !c.is_whitespace()))
         })
     {
-        return raw.to_owned();
+        return None;
     }
+    Some(spans)
+}
+
+// For comparison only: ignore punctuation and allow a thin vertical stroke to
+// be recognized as I by one pass and | by the other. Never rewrite OCR text.
+fn word_signature(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric() || *c == '|')
+        .map(|c| if c == '|' { 'I' } else { c })
+        .collect()
+}
+
+pub fn fragmented_prose(output: &str) -> Option<Vec<String>> {
+    let (raw, lines) = layout(output)?;
+    if !(2..=12).contains(&lines.len()) {
+        return None;
+    }
+    let spans = matched_spans(raw.trim(), &lines)?;
+    let body: Vec<_> = lines.iter().filter(|l| l.words >= 2).collect();
+    let first = *body.first()?;
+    if body.len() < 2
+        || body
+            .iter()
+            .any(|l| l.height < 28 || !first.aligned(l) || l.max_word_gap > l.height * 2)
+    {
+        return None;
+    }
+    // A detached quote can become its own low-confidence block, even BEFORE
+    // the row it belongs to. Only ignore a small fragment overlapping that row.
+    for (line, (_, text)) in lines.iter().zip(spans) {
+        if line.words >= 2 {
+            // An isolated bar in prose is ambiguous; repeated bars, code,
+            // headings and list markers should not trigger a block retry.
+            if text.matches('|').count() > 1 || structured(&text.replace(" | ", " I ")) {
+                return None;
+            }
+        } else if line.first_confidence >= 55.0
+            || line.compact.chars().count() > 4
+            || !body.iter().any(|l| {
+                line.page == l.page
+                    && line.height * 2 <= l.height
+                    && line.width <= 2 * l.height
+                    && line.left >= l.left
+                    && line.left <= l.right()
+                    && line.right() <= l.right() + l.height
+                    && line.top >= l.top - l.height / 4
+                    && line.top + line.height <= l.top + l.height
+            })
+        {
+            return None;
+        }
+    }
+    let edge = body.iter().map(|l| l.right()).max()?;
+    for pair in body.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let pitch = b.top - a.top;
+        if a.words < 4
+            || a.block == b.block
+            || !a.aligned(b)
+            || pitch < a.height * 3 / 4
+            || pitch > a.height * 7 / 4
+            || a.right() + b.first_word_width <= edge
+        {
+            return None;
+        }
+    }
+    Some(body.iter().map(|l| word_signature(&l.compact)).collect())
+}
+
+pub fn recover_block(block: &str, expected: &[String]) -> Option<String> {
+    let (raw, lines) = layout(block)?;
+    matched_spans(raw.trim(), &lines)?;
+    let first = lines.first()?;
+    if lines.len() != expected.len()
+        || lines.iter().zip(expected).any(|(l, anchor)| {
+            (l.page, l.block, l.paragraph) != (first.page, first.block, first.paragraph)
+                || word_signature(&l.compact) != *anchor
+        })
+    {
+        return None;
+    }
+    // Use the ordinary reflow checks as a second opinion. A real hard break,
+    // structure or unmatched text/TSV must not be turned into a paragraph.
+    let result = reflow(block);
+    (!result.is_empty() && !result.contains('\n')).then_some(result)
+}
+
+/// Only rewrite gaps whose OCR geometry and original recognized text agree.
+pub fn reflow(output: &str) -> String {
+    let Some((raw, lines)) = layout(output) else {
+        return output.trim().to_owned();
+    };
+    let raw = raw.trim();
+    let Some(spans) = matched_spans(raw, &lines) else {
+        return raw.to_owned();
+    };
     let texts: Vec<_> = spans.iter().map(|(_, text)| *text).collect();
     let sparse = sparse_wraps(&lines, &texts);
     let mut cursor = 0;

@@ -1,9 +1,17 @@
 {
   "name": "equinox-capture-ocr",
   "version-string": "0.1.0",
-  "builtin-baseline": "69ec07cccbefc8b3b475a35d0c356557d9a55f58",
+  "builtin-baseline": "9eec002df1cd109f8f104cd966a763daf9751489",
   "dependencies": [
-    { "name": "tesseract", "version>=": "5.5.6", "default-features": false },
-    { "name": "leptonica", "version>=": "1.87.0#1", "default-features": false }
+    {
+      "name": "tesseract",
+      "version>=": "5.5.6",
+      "default-features": false
+    },
+    {
+      "name": "leptonica",
+      "version>=": "1.87.0#1",
+      "default-features": false
+    }
   ]
 }

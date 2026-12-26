@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.5
+
+- Update native capture, OCR, and frontend dependencies.
+- Update website dependencies and address vulnerable SVG tooling transitives.
+
 ## 0.3.4
 
 - Recover a continuous paragraph when OCR splits punctuation into extra lines in a compact text selection.

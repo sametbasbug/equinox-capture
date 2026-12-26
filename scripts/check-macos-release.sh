@@ -24,7 +24,7 @@ case "$mode" in
     native) test "$(uname -m)" = "$expected" ;;
     *) exit 64 ;;
 esac
-env -i PATH=/usr/bin:/bin "$engine" --version
+node "$(dirname "$0")/check-ocr-version.mjs" "$engine"
 echo "Native $expected bundled OCR engine launches."
 log=$(mktemp -t capture-launch)
 "$binary" > "$log" 2>&1 &

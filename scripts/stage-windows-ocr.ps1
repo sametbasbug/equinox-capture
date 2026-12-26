@@ -41,11 +41,12 @@ foreach ($model in @('eng', 'tur')) {
         throw "Missing OCR language file: $model.traineddata"
     }
 }
+$nodeExecutable = (Get-Command node -ErrorAction Stop).Source
 $savedPath = $env:Path
 $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
 try {
-    & $staged --version
-    if ($LASTEXITCODE -ne 0) { throw 'Bundled executable could not run independently.' }
+    & $nodeExecutable (Join-Path $root 'scripts/check-ocr-version.mjs') $staged
+    if ($LASTEXITCODE -ne 0) { throw 'Bundled OCR engine versions could not be verified.' }
     Write-Host 'The bundled OCR engine launches without a system installation.'
 } finally {
     $env:Path = $savedPath

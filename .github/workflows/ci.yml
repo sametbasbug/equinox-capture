@@ -148,7 +148,7 @@ jobs:
         if: matrix.phase == 'ocr' && steps.ocr-ready.outputs.ready != 'true'
         with:
           repository: microsoft/vcpkg
-          ref: 0e54c56a29db185d784a3afeb864b8ca822c1866
+          ref: 69ec07cccbefc8b3b475a35d0c356557d9a55f58
           path: .vcpkg
           persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -383,7 +383,7 @@ jobs:
         if: matrix.phase == 'ocr' && steps.ocr-ready.outputs.ready != 'true'
         with:
           repository: microsoft/vcpkg
-          ref: 0e54c56a29db185d784a3afeb864b8ca822c1866
+          ref: 69ec07cccbefc8b3b475a35d0c356557d9a55f58
           path: .vcpkg
           persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -451,6 +451,8 @@ jobs:
               if (!(Test-Path -LiteralPath (Join-Path $dir $asset) -PathType Leaf)) { throw "Missing packaged file: $asset" }
             }
             $exe = Join-Path $dir 'ocr/engine/tesseract.exe'
+            node scripts/check-ocr-version.mjs $exe
+            if ($LASTEXITCODE -ne 0) { throw 'Bundled OCR versions could not be verified.' }
             # Match the app: set the Unicode working directory outside Tesseract
             # and pass only an ASCII relative path to the native CLI.
             $ocr = [Diagnostics.ProcessStartInfo]::new($exe)

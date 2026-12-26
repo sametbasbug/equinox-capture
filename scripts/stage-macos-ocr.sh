@@ -64,6 +64,5 @@ if ((cross)); then
     echo 'The Intel OCR executable is staged; native execution is checked by the Intel job.'
     exit 0
 fi
-version=$(env -i PATH=/usr/bin:/bin "$staged" --version)
-printf '%s\n' "$version"
+node "$root/scripts/check-ocr-version.mjs" "$staged"
 echo "The static OCR engine launches without a system installation."

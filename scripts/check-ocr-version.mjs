@@ -19,6 +19,6 @@ const lines = (result.stdout + '\n' + result.stderr).trim().split(/\r?\n/);
 console.log(lines.join('\n'));
 const reports = lines[0]?.split(/\s+/) ?? [];
 if (result.status !== 0 || reports[0] !== 'tesseract' || reports[1] !== versionOf('tesseract')
-    || !lines.some(line => line.trim() === `leptonica-${versionOf('leptonica')}`)) {
+    || !lines.some(line => line.trim().split(/\s+/)[0] === `leptonica-${versionOf('leptonica')}`)) {
     throw Error('Bundled OCR versions do not match the selected vcpkg dependencies.');
 }

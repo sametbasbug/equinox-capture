@@ -190,21 +190,26 @@ fn scale_dimensions(w: u32, h: u32) -> Option<(u32, u32)> {
 }
 
 /// OCR gets its own bounded resample. Image save/copy use the original pixels.
-pub fn prepare_image(png: Vec<u8>) -> Vec<u8> {
-    let reader = || ImageReader::with_format(Cursor::new(png.as_slice()), ImageFormat::Png);
-    let Ok((width, height)) = reader().into_dimensions() else {
-        return png;
-    };
-    let Some((width, height)) = scale_dimensions(width, height) else {
-        return png;
-    };
-    let Ok(source) = reader().decode() else {
-        return png;
-    };
-    let enlarged = source.resize_exact(width, height, FilterType::Lanczos3);
+pub fn enlarged_image(png: &[u8]) -> Option<Vec<u8>> {
+    let reader = || ImageReader::with_format(Cursor::new(png), ImageFormat::Png);
+    let (width, height) = reader().into_dimensions().ok()?;
+    let (width, height) = scale_dimensions(width, height)?;
+    let enlarged = reader()
+        .decode()
+        .ok()?
+        .resize_exact(width, height, FilterType::Lanczos3);
+    encode_png(&enlarged)
+}
+
+// Only used on bounded selections with readable native-size glyphs. Re-read
+// the original samples rather than sharpening interpolation artifacts.
+pub fn block_image(png: &[u8]) -> Option<Vec<u8>> {
+    let reader = ImageReader::with_format(Cursor::new(png), ImageFormat::Png);
+    encode_png(&reader.decode().ok()?.unsharpen(1.0, 3))
+}
+
+fn encode_png(image: &image::DynamicImage) -> Option<Vec<u8>> {
     let mut output = Cursor::new(Vec::new());
-    match enlarged.write_to(&mut output, ImageFormat::Png) {
-        Ok(()) => output.into_inner(),
-        Err(_) => png,
-    }
+    image.write_to(&mut output, ImageFormat::Png).ok()?;
+    Some(output.into_inner())
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.4
+
+- Recover a continuous paragraph when OCR splits punctuation into extra lines in a compact text selection.
+
 ## 0.3.3
 
 - Join wrapped OCR text in narrow chat bubbles without removing genuine paragraph breaks.

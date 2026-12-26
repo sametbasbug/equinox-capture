@@ -414,15 +414,14 @@ fn ocr_paths(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
     bundled
 }
 
-fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>, language: OcrLanguage) -> Result<String, String> {
-    let png = ocr::prepare_image(png);
+fn run_tesseract(bin: &std::path::Path, data: &std::path::Path, png: &[u8], language: OcrLanguage, psm: &str) -> Result<String, String> {
     let mut process = Command::new(bin);
     process
         // The Windows CLI uses narrow file APIs for its language models.
         // Set the Unicode directory through Rust, then pass only an ASCII relative path.
         .current_dir(data)
         .args(["stdin", "stdout", "--tessdata-dir", "."])
-        .args(["-l", language.tesseract(), "--psm", "11"])
+        .args(["-l", language.tesseract(), "--psm", psm])
         .args(["-c", "tessedit_create_tsv=1", "-c", "tessedit_create_txt=1"])
         .env("OMP_THREAD_LIMIT", "2")
         .stdin(Stdio::piped())
@@ -435,9 +434,12 @@ fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>, language: OcrLangua
     }
     let mut child = process.spawn().map_err(|_| "OCR başlatılamadı.")?;
     let mut stdin = child.stdin.take().ok_or("OCR girişi açılamadı.")?;
-    let writer = std::thread::spawn(move || stdin.write_all(&png));
-    let result = child.wait_with_output().map_err(|_| "OCR tamamlanamadı.")?;
-    let written = writer.join().map_err(|_| "OCR girişi tamamlanamadı.")?;
+    let (result, written) = std::thread::scope(|scope| {
+        let writer = scope.spawn(move || stdin.write_all(png));
+        (child.wait_with_output(), writer.join())
+    });
+    let result = result.map_err(|_| "OCR tamamlanamadı.")?;
+    let written = written.map_err(|_| "OCR girişi tamamlanamadı.")?;
     let errors = String::from_utf8_lossy(&result.stderr);
     if errors.contains("Error opening data file") || errors.contains("Failed loading language") {
         return Err("OCR dil dosyalarını yükleyemedi.".into());
@@ -447,7 +449,25 @@ fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>, language: OcrLangua
         return Err(format!("OCR işlemi görüntüyü işleyemedi (kod: {code})."));
     }
     written.map_err(|_| "Görüntü OCR motoruna gönderilemedi.")?;
-    let content = ocr_layout::reflow(&String::from_utf8_lossy(&result.stdout));
+    Ok(String::from_utf8_lossy(&result.stdout).into_owned())
+}
+
+fn recognize_text(bin: PathBuf, data: PathBuf, png: Vec<u8>, language: OcrLanguage) -> Result<String, String> {
+    let enlarged = ocr::enlarged_image(&png);
+    let sparse = run_tesseract(&bin, &data, enlarged.as_deref().unwrap_or(&png), language, "11")?;
+    let content = ocr_layout::reflow(&sparse);
+    if enlarged.is_some() && content.contains('\n')
+        && matches!(language, OcrLanguage::Both | OcrLanguage::English | OcrLanguage::Turkish)
+    {
+        if let Some(rows) = ocr_layout::fragmented_prose(&sparse) {
+            if let Some(candidate) = ocr::block_image(&png)
+                .and_then(|image| run_tesseract(&bin, &data, &image, language, "6").ok())
+                .and_then(|block| ocr_layout::recover_block(&block, &rows))
+            {
+                return Ok(candidate);
+            }
+        }
+    }
     if content.is_empty() {
         return Err("Seçimde okunabilir metin bulunamadı.".into());
     }

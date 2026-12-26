@@ -24,6 +24,10 @@ updates:
       rust-compatible:
         patterns: ["*"]
         update-types: [minor, patch]
+  - package-ecosystem: vcpkg
+    directory: /
+    schedule:
+      interval: weekly
   - package-ecosystem: github-actions
     directory: /
     schedule:

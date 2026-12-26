@@ -24,6 +24,12 @@ git diff --check
 
 Pull requests run CodeQL and lightweight documentation checks when relevant. Native packages are built on main and require an approval before publication. For platform-specific changes, describe what you verified locally. Keep manual verification fixtures and output out of the repository.
 
+For a cold Windows OCR baseline, dispatch CI on main with
+`prepare_windows_ocr_base=true` first, then with `prepare_cache=true`. This
+prepares codec archives separately and keeps each preparation job within the
+five-minute deadline. Neither mode publishes a release. Retry the exact Main
+candidate only after preparation succeeds.
+
 ## Where to make changes
 
 | Path | Purpose |

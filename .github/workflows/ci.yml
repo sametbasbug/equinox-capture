@@ -1,5 +1,5 @@
 name: CI
-run-name: ${{ github.event_name == 'push' && 'Capture Main' || inputs.prepare_cache && 'Prepare Capture native inputs' || 'Capture native candidate' }}
+run-name: ${{ github.event_name == 'push' && 'Capture Main' || inputs.prepare_windows_ocr_base && 'Prepare Capture Windows OCR base' || inputs.prepare_cache && 'Prepare Capture native inputs' || 'Capture native candidate' }}
 
 on:
   push:
@@ -26,6 +26,11 @@ on:
     inputs:
       prepare_cache:
         description: Prepare native dependency caches only; never publish
+        type: boolean
+        default: false
+        required: true
+      prepare_windows_ocr_base:
+        description: Prepare Windows OCR codec archives only; before a cold native preparation
         type: boolean
         default: false
         required: true
@@ -62,6 +67,7 @@ jobs:
           printf 'target-sha=%s\n' "$actual" >> "$GITHUB_OUTPUT"
 
   macos:
+    if: '!inputs.prepare_windows_ocr_base'
     needs: main-native-plan
     name: macOS ${{ matrix.arch }} · ${{ matrix.phase }}
     # Both builds use the faster ARM runner. Intel still runs natively before publishing.
@@ -254,7 +260,7 @@ jobs:
 
   macos-intel-smoke:
     needs: main-native-plan
-    if: '!inputs.prepare_cache'
+    if: '!inputs.prepare_cache && !inputs.prepare_windows_ocr_base'
     name: macOS Intel native validation
     permissions:
       contents: read
@@ -302,7 +308,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [arm64, x64]
-        phase: ${{ fromJSON(inputs.prepare_cache && '["ocr","rust"]' || '["package"]') }}
+        phase: ${{ fromJSON(inputs.prepare_windows_ocr_base && '["ocr-base"]' || inputs.prepare_cache && '["ocr","rust"]' || '["package"]') }}
         include:
           - os: windows-2025
             arch: x64
@@ -326,21 +332,22 @@ jobs:
           architecture: ${{ matrix.arch }}
           cache: npm
       - name: Prepare the Rust target
-        if: matrix.phase != 'ocr'
+        if: matrix.phase == 'rust' || matrix.phase == 'package'
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
           rustup target add $env:RUST_TARGET
       - name: Compute release dependency cache key
-        if: matrix.phase != 'ocr'
+        if: matrix.phase == 'rust' || matrix.phase == 'package'
         id: deps-key
         shell: pwsh
         run: |
           $rust = (rustc -V).Split(' ')[1]
           $lock = node scripts/release-cache-key.mjs
           "key=capture-release-deps-windows-$($env:RUST_TARGET)-$rust-$lock-v1" >> $env:GITHUB_OUTPUT
+          "prefix=capture-release-deps-windows-$($env:RUST_TARGET)-$rust-" >> $env:GITHUB_OUTPUT
       - name: Restore compiled release dependencies
         id: release-deps
-        if: matrix.phase != 'ocr'
+        if: matrix.phase == 'rust' || matrix.phase == 'package'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -354,6 +361,7 @@ jobs:
             src-tauri/target/${{ matrix.rust_target }}/release/deps
             src-tauri/target/${{ matrix.rust_target }}/release/.fingerprint
           key: ${{ steps.deps-key.outputs.key }}
+          restore-keys: ${{ steps.deps-key.outputs.prefix }}
       - name: Identify compatible OCR cache
         id: ocr-compatibility
         if: matrix.phase != 'rust'
@@ -364,7 +372,7 @@ jobs:
       - name: Restore verified OCR engine
         id: staged-ocr
         if: matrix.phase != 'rust'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src-tauri/ocr/engine
           key: capture-staged-ocr-win-${{ matrix.arch }}-${{ hashFiles('vcpkg.json', 'scripts/stage-windows-ocr.ps1', 'scripts/vcpkg-triplets/*windows-static.cmake') }}-v1
@@ -380,17 +388,32 @@ jobs:
             'ready=true' >> $env:GITHUB_OUTPUT
           }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: matrix.phase == 'ocr' && steps.ocr-ready.outputs.ready != 'true'
+        if: (matrix.phase == 'ocr' || matrix.phase == 'ocr-base') && steps.ocr-ready.outputs.ready != 'true'
         with:
           repository: microsoft/vcpkg
           ref: 69ec07cccbefc8b3b475a35d0c356557d9a55f58
           path: .vcpkg
           persist-credentials: false
+      - name: Restore Windows OCR codec archives
+        id: ocr-base-cache
+        if: matrix.phase == 'ocr-base' && steps.ocr-ready.outputs.ready != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-cache/vcpkg
+          key: capture-vcpkg-base-windows-${{ matrix.arch }}-${{ hashFiles('vcpkg.json', 'scripts/stage-windows-ocr.ps1', 'scripts/vcpkg-triplets/*windows-static.cmake') }}-v1
+      - name: Prepare Windows OCR codec archives without building Tesseract
+        if: matrix.phase == 'ocr-base' && steps.ocr-ready.outputs.ready != 'true' && steps.ocr-base-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          & ./.vcpkg/bootstrap-vcpkg.bat -disableMetrics
+          if ($LASTEXITCODE -ne 0) { throw 'vcpkg bootstrap failed' }
+          ./scripts/stage-windows-ocr.ps1 -Architecture $env:CAPTURE_ARCH -VcpkgExecutable './.vcpkg/vcpkg.exe' -InstallDirectory (Join-Path $env:RUNNER_TEMP 'capture-vcpkg-installed') -DependenciesOnly
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: matrix.phase == 'ocr' && steps.ocr-ready.outputs.ready != 'true'
         with:
           path: .ci-cache/vcpkg
           key: vcpkg-windows-${{ matrix.arch }}-static-${{ hashFiles('vcpkg.json', 'scripts/vcpkg-triplets/*windows-static.cmake') }}-v1
+          restore-keys: capture-vcpkg-base-windows-${{ matrix.arch }}-${{ hashFiles('vcpkg.json', 'scripts/stage-windows-ocr.ps1', 'scripts/vcpkg-triplets/*windows-static.cmake') }}-v1
       - name: Stage and verify offline OCR if needed
         if: matrix.phase == 'ocr' && steps.ocr-ready.outputs.ready != 'true'
         shell: pwsh
@@ -409,7 +432,7 @@ jobs:
         shell: pwsh
         run: |
           if ('${{ steps.release-deps.outputs.cache-hit }}' -ne 'true' -or '${{ steps.ocr-ready.outputs.ready }}' -ne 'true') {
-            throw 'Run Release candidate with prepare_cache=true on main before packaging.'
+            throw 'Run prepare_windows_ocr_base=true for a cold Windows OCR baseline, then prepare_cache=true on main before packaging.'
           }
       - name: Build the optimized app and stage notices
         if: matrix.phase == 'package'
@@ -577,9 +600,16 @@ jobs:
             src-tauri/target/${{ matrix.rust_target }}/release/.fingerprint
           key: ${{ steps.deps-key.outputs.key }}
 
+      - name: Save verified OCR engine
+        if: github.ref == 'refs/heads/main' && matrix.phase == 'ocr' && steps.ocr-ready.outputs.ready != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src-tauri/ocr/engine
+          key: ${{ steps.staged-ocr.outputs.cache-primary-key }}
+
   main-native-result:
     name: Main snapshot candidate result
-    if: '!inputs.prepare_cache'
+    if: '!inputs.prepare_cache && !inputs.prepare_windows_ocr_base'
     needs: [main-native-plan, macos, macos-intel-smoke, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 2

@@ -343,7 +343,9 @@ jobs:
         run: |
           $rust = (rustc -V).Split(' ')[1]
           $lock = node scripts/release-cache-key.mjs
-          "key=capture-release-deps-windows-$($env:RUST_TARGET)-$rust-$lock-v1" >> $env:GITHUB_OUTPUT
+          $revision = if ($env:RUST_TARGET -eq 'x86_64-pc-windows-msvc') { 'v2' } else { 'v1' }
+          "key=capture-release-deps-windows-$($env:RUST_TARGET)-$rust-$lock-$revision" >> $env:GITHUB_OUTPUT
+          "previous-partial=capture-release-deps-windows-$($env:RUST_TARGET)-$rust-$lock-v1-partial-" >> $env:GITHUB_OUTPUT
           "prefix=capture-release-deps-windows-$($env:RUST_TARGET)-$rust-" >> $env:GITHUB_OUTPUT
       - name: Restore compiled release dependencies
         id: release-deps
@@ -363,6 +365,7 @@ jobs:
           key: ${{ steps.deps-key.outputs.key }}
           restore-keys: |
             ${{ matrix.phase == 'rust' && format('{0}-partial-', steps.deps-key.outputs.key) || '' }}
+            ${{ matrix.phase == 'rust' && steps.deps-key.outputs.previous-partial || '' }}
             ${{ matrix.phase == 'rust' && steps.deps-key.outputs.prefix || '' }}
       - name: Identify compatible OCR cache
         id: ocr-compatibility
@@ -602,6 +605,27 @@ jobs:
             src-tauri/target/${{ matrix.rust_target }}/release/deps
             src-tauri/target/${{ matrix.rust_target }}/release/.fingerprint
           key: ${{ steps.prepare-rust.outputs.complete == 'true' && steps.deps-key.outputs.key || format('{0}-partial-{1}-{2}', steps.deps-key.outputs.key, github.run_id, github.run_attempt) }}
+      - name: Look up the saved dependency cache
+        id: saved-deps
+        if: github.ref == 'refs/heads/main' && matrix.phase == 'rust' && steps.release-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            src-tauri/target/release/build
+            src-tauri/target/release/deps
+            src-tauri/target/release/.fingerprint
+            src-tauri/target/${{ matrix.rust_target }}/release/build
+            src-tauri/target/${{ matrix.rust_target }}/release/deps
+            src-tauri/target/${{ matrix.rust_target }}/release/.fingerprint
+          key: ${{ steps.prepare-rust.outputs.complete == 'true' && steps.deps-key.outputs.key || format('{0}-partial-{1}-{2}', steps.deps-key.outputs.key, github.run_id, github.run_attempt) }}
+          lookup-only: true
+      - name: Require an accessible exact saved cache
+        if: github.ref == 'refs/heads/main' && matrix.phase == 'rust' && steps.release-deps.outputs.cache-hit != 'true' && steps.saved-deps.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: throw 'The dependency cache was not saved under its expected exact key.'
       - name: Report incomplete Rust preparation
         if: matrix.phase == 'rust' && steps.prepare-rust.outputs.complete == 'false'
         shell: pwsh

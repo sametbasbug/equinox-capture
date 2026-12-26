@@ -27,7 +27,11 @@ try {
     if ($DependenciesOnly) {
         $manifest = Get-Content -Raw (Join-Path $root 'vcpkg.json') | ConvertFrom-Json
         $manifest.dependencies = @($manifest.dependencies | Where-Object { $_.name -ne 'tesseract' })
-        if ($manifest.dependencies.Count -eq 0) { throw 'Missing OCR base dependencies.' }
+        # Tesseract requests Leptonica's defaults even though our direct
+        # manifest entry disables them. Preserve this transitive feature union.
+        $leptonica = $manifest.dependencies | Where-Object { $_.name -eq 'leptonica' }
+        if (!$leptonica) { throw 'Missing OCR base dependencies.' }
+        $leptonica.'default-features' = $true
         $manifest | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 (Join-Path $manifestRoot 'vcpkg.json')
     }
     & $VcpkgExecutable install "--x-manifest-root=$manifestRoot" "--x-install-root=$InstallDirectory" "--overlay-triplets=$root/scripts/vcpkg-triplets" "--triplet=$triplet" "--host-triplet=$hostTriplet" '--disable-metrics'

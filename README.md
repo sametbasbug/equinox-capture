@@ -19,7 +19,7 @@ One command per platform. No Node.js or compiler tools required.
 **macOS 14 or later.** Run in Terminal:
 
 ```bash
-curl -fsS https://capture.sametbasbug.dev/install/install-equinox-capture.sh | /bin/bash
+curl -fsS https://capture.sametbasbug.com/install/install-equinox-capture.sh | /bin/bash
 ```
 
 If macOS asks for screen recording permission on the first capture, allow Capture in System Settings.
@@ -29,7 +29,7 @@ If macOS asks for screen recording permission on the first capture, allow Captur
 **Windows 10/11 x64 or Windows 11 ARM64.** Run in PowerShell:
 
 ```powershell
-irm https://capture.sametbasbug.dev/install/install-equinox-capture.ps1 | iex
+irm https://capture.sametbasbug.com/install/install-equinox-capture.ps1 | iex
 ```
 
 PowerShell installs the verified ZIP directly into your user profile; it does not run a setup executable. If you have the older setup-based Windows installation, quit it and remove that older entry from **Settings → Apps** before switching. Leave app data untouched to keep your preferences and OCR languages. To remove a direct installation, use **Settings → Apps → Installed apps → Equinox Capture** after quitting the app.

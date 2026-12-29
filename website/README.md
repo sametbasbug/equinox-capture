@@ -22,10 +22,15 @@ retain their actual HTTP status.
 
 ## Hosting
 
-The canonical host is `capture.sametbasbug.dev`, which already serves signed
-desktop distribution files. The site and package storage are independent.
+The canonical host is `capture.sametbasbug.com`. Both hosts serve signed
+desktop distribution files from the same bucket. The site and package storage are independent.
 Deploy or route the static HTML and Astro's `/_astro/` assets without replacing
 the existing distribution paths. In particular, preserve installer, signed
 manifest, release package, and range-request behavior. A static build does
 not deploy the site or modify DNS, Cloudflare R2, the signing pipeline, or
 installer scripts.
+
+Redirect the old website to the canonical host with its path and query intact,
+but leave `/install/*`, `/latest/*`, and `/snapshots/*` on the old host
+serving the actual objects directly. Missing objects must remain 404; never
+serve HTML for a distribution request.

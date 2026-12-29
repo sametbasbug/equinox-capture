@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.6
+
+- Move the product website, installers, and in-app update checks to `capture.sametbasbug.com`. Existing installations using the previous domain can still receive this update.
+
 ## 0.3.5
 
 - Update native capture, OCR, and frontend dependencies.

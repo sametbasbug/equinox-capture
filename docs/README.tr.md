@@ -19,7 +19,7 @@ Her platform için tek komut. Node.js veya derleyici kurman gerekmez.
 **macOS 14 veya üzeri.** Terminal’de çalıştır:
 
 ```bash
-curl -fsS https://capture.sametbasbug.dev/install/install-equinox-capture.sh | /bin/bash
+curl -fsS https://capture.sametbasbug.com/install/install-equinox-capture.sh | /bin/bash
 ```
 
 İlk yakalamada macOS ekran kaydı izni isterse Sistem Ayarları’ndan Capture’a izin ver.
@@ -29,7 +29,7 @@ curl -fsS https://capture.sametbasbug.dev/install/install-equinox-capture.sh | /
 **Windows 10/11 x64 veya Windows 11 ARM64.** PowerShell’de çalıştır:
 
 ```powershell
-irm https://capture.sametbasbug.dev/install/install-equinox-capture.ps1 | iex
+irm https://capture.sametbasbug.com/install/install-equinox-capture.ps1 | iex
 ```
 
 PowerShell doğrulanmış ZIP paketini kullanıcı profiline doğrudan kurar; setup çalıştırmaz. Eski setup sürümünü kullanıyorsan geçişten önce kapatıp **Ayarlar → Uygulamalar** bölümünden eski kurulumu kaldır. Tercihlerin ve OCR dillerin için uygulama verilerini silme. Yeni kurulumu daha sonra uygulamadan çıktıktan sonra **Ayarlar → Uygulamalar → Yüklü uygulamalar → Equinox Capture** üzerinden kaldırabilirsin.

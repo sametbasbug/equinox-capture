@@ -11,6 +11,10 @@ Capture follows Equinox Local's workflow structure. Applicable pull requests run
 - A release manifest signature authenticates the download. It is not Windows Authenticode or Apple Developer ID/notarization. SmartScreen, Gatekeeper, organizational script policy, and normal first-run permission prompts still apply.
 - Run the same bootstrap to update or reinstall; quit the app first. Existing Capture settings and OCR language data stay in their ordinary location. From 0.2.2, Settings → Update and the two bootstraps use the same signed full ZIP packages. Install 0.2.2 or later once from the current bootstrap to switch from the legacy channel. It does not fetch intermediate versions or run in the background. Earlier releases can update via the Terminal or PowerShell bootstrap.
 
+## Domain compatibility
+
+Capture 0.3.6 and later request updates from `https://capture.sametbasbug.com`. Versions on the ZIP channel through 0.3.5 request the same selector and packages from `https://capture.sametbasbug.dev` and reject redirects. Both hosts must continue serving `/install/*`, `/latest/*`, and `/snapshots/*` directly from the same distribution bucket; only ordinary website paths are redirected. The signed protocol contains no hostname. Older installed apps verify the bridge package with their existing key; after updating, their next check uses the new host. Legacy non-ZIP selectors remain frozen and retain their original objects.
+
 ## Storage lifecycle
 
 The publisher and pruner serialize through the same GitHub Actions concurrency group. Retention runs after successful candidate workflows and daily; manual dispatch defaults to dry-run. It recognizes only exact Capture snapshot keys and refuses unfamiliar inventory, malformed live manifests, or incomplete live packages. It keeps each live snapshot plus the two most recent complete alternatives for each format, with a 24-hour grace period for all recent uploads. Unreferenced older packages and partial uploads are removed. A 1 GiB snapshot budget prevents the publisher from filling the account's storage allowance. No older Equinox Local or unrelated account objects are in scope.

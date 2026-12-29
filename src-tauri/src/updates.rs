@@ -13,7 +13,7 @@ use std::{
 use tauri::{ipc::Channel, Manager, WebviewWindow};
 use tempfile::TempDir;
 
-const ORIGIN: &str = "https://capture.sametbasbug.dev";
+const ORIGIN: &str = "https://capture.sametbasbug.com";
 const MAX_MANIFEST: usize = 4096;
 const MAX_PACKAGE: u64 = 256 * 1024 * 1024;
 const PUBLIC_KEY: &[u8] = include_bytes!("../../scripts/distribution/public-key-rsa.der");

@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { fileFingerprint, isManifestKey, MAX_MANIFEST, MAX_PACKAGE } from './protocol.mjs';
 
 export const BUCKET = 'equinox-capture-main';
-export const ORIGIN = 'https://capture.sametbasbug.dev';
+export const ORIGIN = 'https://capture.sametbasbug.com';
 const run = promisify(execFile);
 const etag = /^"[0-9a-f]{32}(?:-[1-9]\d*)?"$/u;
 const RETRY_CONDITION = /PreconditionFailed|status code: 412|\(412\)|ConditionalRequestConflict/u;

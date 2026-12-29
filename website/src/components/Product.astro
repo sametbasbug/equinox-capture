@@ -8,7 +8,7 @@ interface Props { lang: 'en' | 'tr' }
 const { lang } = Astro.props;
 const tr = lang === 'tr';
 const github = 'https://github.com/sametbasbug/equinox-capture';
-const origin = 'https://capture.sametbasbug.dev';
+const origin = Astro.site!.origin;
 const canonical = new URL(tr ? '/tr/' : '/', origin);
 const favicon = await getImage({ src: icon, format: 'webp', width: 48, height: 48 });
 const t = tr ? {
